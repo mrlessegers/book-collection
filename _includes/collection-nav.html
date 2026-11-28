@@ -1,5 +1,6 @@
-<nav class="navbar navbar-expand-lg {{ site.data.theme.navbar-color | default: 'navbar-dark' }} {{ site.data.theme.navbar-background | default: 'bg-dark' }}">
+<nav aria-label="Main" class="navbar navbar-expand-lg sticky-top {{ site.data.theme.navbar-color | default: 'navbar-dark' }} {{ site.data.theme.navbar-background | default: 'bg-dark' }}">
     <div class="container">
+        {% if page.layout == "home-infographic" %}<a class="navbar-brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>{% else %}<span class="navbar-brand d-lg-none">Menu</span>{% endif %}
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#page-nav" aria-controls="page-nav" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -16,7 +17,7 @@
                 {% for nav in navItems %}
                 {% if nav.stub %}
                 <li class="nav-item">
-                    <a class="nav-link{% if page.url == nav.stub %} active{% endif %}" href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
+                    <a class="nav-link{% if page.url == nav.stub %} active{% endif %}"{% if page.url == nav.stub %} aria-current="page"{% endif %} href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
                 </li>
                 {%- else -%}
                 <li class="nav-item dropdown">

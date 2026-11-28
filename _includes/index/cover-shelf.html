@@ -1,0 +1,56 @@
+{% comment %}
+
+    A shelf of randomly selected covers, linking to item pages.
+
+    E.G. --> {% include index/cover-shelf.html title="From the shelf" max=8 %}
+
+    Options:
+    - "title" - section heading (optional, default "From the shelf")
+    - "max" - number of covers to show (optional, default 8)
+
+{%- endcomment -%}
+{%- assign shelf-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' | where_exp: "item","item.format contains 'image'" -%}
+{%- assign shelf-max = include.max | default: 8 -%}
+<section class="home-section" aria-labelledby="shelf-heading">
+    <div class="section-head">
+        <h2 id="shelf-heading" class="section-title">{{ include.title | default: "From the shelf" }}</h2>
+        <a class="section-link" href="{{ '/browse.html' | relative_url }}">See all {{ shelf-items | size }} <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    <ol id="cover-shelf" class="cover-grid list-unstyled"></ol>
+</section>
+<script>
+(function(){
+    var shelf = [ {% for c in shelf-items %}{ "title": {{ c.title | strip | jsonify }}, "creator": {{ c.creator | default: "" | jsonify }}, "date": {{ c.date | default: "" | jsonify }}, "img": {% if c.filename contains '/' %}{{ c.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: c.filename | jsonify }}{% endif %}, "id": {{ c.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+    /* Fisher-Yates shuffle so the shelf changes on each visit */
+    for (var i = shelf.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = shelf[i]; shelf[i] = shelf[j]; shelf[j] = tmp;
+    }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function firstAuthor(c) {
+        if (!c) { return ""; }
+        var first = c.split(";")[0].replace(/\(ed\.\)/, "").trim();
+        var parts = first.split(",");
+        var name = first;
+        if (parts.length == 2) {
+            var given = parts[1].trim(), suffix = "";
+            var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+            if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+            name = given + " " + parts[0].trim() + suffix;
+        }
+        return c.split(";").length > 1 ? name + " et al." : name;
+    }
+    var html = "";
+    for (var k = 0; k < Math.min(shelf.length, {{ shelf-max }}); k++) {
+        var b = shelf[k];
+        var href = "{{ '/item.html' | relative_url }}?id=" + encodeURIComponent(b.id);
+        html += '<li class="cover-card">' +
+            '<a class="cover-link" href="' + href + '">' +
+            '<span class="cover"><img class="lazyload" data-src="' + esc(b.img) + '" alt=""></span>' +
+            '<span class="cover-title">' + esc(b.title.replace(/\.$/, "")) + '</span>' +
+            '<span class="cover-meta">' + esc(firstAuthor(b.creator)) + (b.date ? ' &middot; ' + esc(b.date) : '') + '</span>' +
+            '</a></li>';
+    }
+    document.getElementById("cover-shelf").innerHTML = html;
+})();
+</script>

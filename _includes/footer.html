@@ -1,51 +1,39 @@
-<footer class="bg-dark pt-4 mt-auto container-fluid">
-
-    <div class="row border-bottom border-white pb-4 mb-2">
-
-        <div class="col-md-7 px-4 mt-3">
-
-            <h2 class="h4"><a href="{{ '/' | relative_url }}" class="text-white">{{ site.title }}</a></h2>
-            <p class="text-white"><small>{{ site.description }}</small></p>
-            <nav>
-                <ul id="footer-nav" class="nav nav-pills ">
-                    {%- assign navItems = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nil' -%}
-                    {% for nav in navItems %}
-                    <li class="nav-item">
-                    {% if nav.stub %}
-                        <a class="nav-link text-light{% if page.url == nav.stub %} active{% endif %}" href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
-                    {%- else -%}
-                    {% assign childStub = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nav.display_name' | first %}
-                        <a class="nav-link text-light{% if page.url == childStub.stub %} active{% endif %}" href="{{ childStub.stub | relative_url }}">{{ nav.display_name }}</a>
-                    {% endif %}
-                    </li>
-                    {%- endfor -%}
+<footer class="site-footer mt-auto">
+    <div class="container">
+        <div class="row gy-4">
+            <div class="col-md-6">
+                <a href="{{ '/' | relative_url }}" class="footer-title">{{ site.title }}</a>
+                <p class="footer-description">{{ site.description }}</p>
+            </div>
+            <div class="col-6 col-md-3">
+                <h2 class="footer-heading">Explore</h2>
+                <nav aria-label="Footer">
+                    <ul id="footer-nav" class="list-unstyled footer-links">
+                        {%- assign navItems = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nil' -%}
+                        {% for nav in navItems %}
+                        {%- if nav.stub -%}{%- assign link = nav.stub -%}{%- else -%}{%- assign childStub = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nav.display_name' | first -%}{%- assign link = childStub.stub -%}{%- endif %}
+                        <li><a class="{% if page.url == link %}active{% endif %}" href="{{ link | relative_url }}"{% if page.url == link %} aria-current="page"{% endif %}>{{ nav.display_name }}</a></li>
+                        {%- endfor %}
+                    </ul>
+                </nav>
+            </div>
+            <div class="col-6 col-md-3">
+                <h2 class="footer-heading">Data</h2>
+                <ul class="list-unstyled footer-links">
+                    <li><a href="{{ '/data.html' | relative_url }}">Catalog table</a></li>
+                    <li><a href="{{ '/assets/data/metadata.csv' | relative_url }}" download>Metadata CSV</a></li>
+                    <li><a href="{{ '/assets/data/metadata.json' | relative_url }}">Metadata JSON</a></li>
                 </ul>
-            </nav>
-
-        </div>
-
-        <div class="col-md-5 mt-3 text-center">
-
-           {% if site.organization-logo-nav %} <p class="text-md-end">
+                {% if site.organization-logo-nav %}
                 <a href="{{ site.organization-link }}">
-                    <img id="footer-logo" class="img-fluid" src="{{ site.organization-logo-nav | relative_url }}" alt="{{ site.organization-name | escape }} home">
+                    <img id="footer-logo" class="img-fluid mt-2" src="{{ site.organization-logo-nav | relative_url }}" alt="{{ site.organization-name | escape }} home">
                 </a>
-            </p>
-            {% endif %}
-            <p class="text-white text-md-end" id="footer-credits">
-                <small><em>built with</em>
-                    <a href="https://collectionbuilder.github.io/" title="CollectionBuilder">
-                        <img src="{{ '/assets/img/collectionbuilder-logo.png' | relative_url }}" class="img-fluid" alt="CollectionBuilder" >
-                    </a>
-                </small>
-            </p>
-
+                {% endif %}
+            </div>
         </div>
-
+        <div class="footer-bottom">
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }}</span>
+            <span id="footer-credits">Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a></span>
+        </div>
     </div>
-
-    <div class="col-md-12 text-center pt-3 pb-1">
-        <p class="text-white">Last updated {{ site.time | date: '%Y' }}</p>
-    </div>
-
 </footer>
