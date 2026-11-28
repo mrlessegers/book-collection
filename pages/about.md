@@ -4,24 +4,23 @@ layout: about
 permalink: /about.html
 # include CollectionBuilder info at bottom
 credits: true
-# Edit the markdown on in this file to describe your collection
+# Edit the markdown in this file to describe your collection
 # Look in _includes/feature for options to easily add features to the page
 ---
 
-{% include feature/jumbotron.html objectid="https://cdil.lib.uidaho.edu/images/palouse_sm.jpg" %}
+## About the Shelf
 
-{% include feature/nav-menu.html sections="About the Collection;About the About Page" %}
+Adrian M's Shelf is a catalog of personally owned books and bibliographic materials, gathered across film, media studies, history, culture, politics, and the arts.
 
-## About the Collection
+Each record describes one physical volume: its author, imprint and ISBN, the subjects it belongs to, where it sits on the shelf, how it was acquired, and whether it has been read. Covers are photographed from the copies themselves.
 
-This site is generated using [CollectionBuilder-GH](https://collectionbuilding.github.io/gh/), a project to create a free and simple digital collection using [GitHub Pages](https://pages.github.com/) from: 
+## Using the Catalog
 
-- a CSV of collection metadata
-- a folder of JPG images or PDF documents
+- **Browse** shows every volume as a cover card. Filter by any word (a title, an author, a publisher, a subject) or sort by title, author or year.
+- **Subjects** lists the terms and authors in the collection. Select one to see every volume filed under it.
+- **Timeline** arranges the volumes by year of publication.
+- On each item page, select an author, subject, sub-collection or reading status to find related volumes.
 
-The template repository features four objects from the University of Idaho Library's [Digital Collections](https://www.lib.uidaho.edu/digital). 
+## Collection as Data
 
-For full details of creating your own collection site, visit [CollectionBuilder Documentation](https://collectionbuilder.github.io/cb-docs/)!
-
-<!-- IMPORTANT!!! DELETE this comment and the include below when you are finished editing this page for your collection. The include below introduces about page features. They will show up on your collection's about page until you delete it.  -->
-{% include cb/about_the_about.md %} 
+The full catalog can be downloaded as [CSV](assets/data/metadata.csv) or [JSON](assets/data/metadata.json), or explored as a [sortable table](data.html).
