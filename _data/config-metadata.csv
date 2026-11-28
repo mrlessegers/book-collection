@@ -1,16 +1,15 @@
-field,display_name,browse_link,external_link
-isbn,ISBN,,
-title,Title,,
-creator,Author,true,
-date,Date of Publication,,
-publisher,Publisher,,
-subject,Category/Genre,true,
-subcollection,Sub-Collection,true,
-reading_list,Reading List,true,
-shelf_location,Shelf Location,,
-date_shelved,Date Shelved,,
-reading_status,Reading Status,true,
-date_acquisition,Date of Acquisition,,
-mode_acquisition,Mode of Acquisition,true,
-record_history,Record History,,
-notes,Notes,,
+field,display_name,browse_link,external_link,section
+creator,Author,true,,Bibliographic
+date,Published,,,Bibliographic
+publisher,Publisher,,,Bibliographic
+isbn,ISBN,,,Bibliographic
+subject,Subjects,true,,Classification
+subcollection,Sub-collection,true,,Classification
+reading_list,Reading list,true,,Classification
+reading_status,Reading status,true,,On the shelf
+shelf_location,Shelf location,,,On the shelf
+date_shelved,Date shelved,,,On the shelf
+date_acquisition,Acquired,,,Provenance
+mode_acquisition,Mode of acquisition,true,,Provenance
+record_history,Record history,,,Provenance
+notes,Notes,,,Notes

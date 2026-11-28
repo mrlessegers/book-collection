@@ -1,12 +1,7 @@
 field,display_name,btn,hidden,sort_name
-date,Date,,,Date
-creator,Creator,,,
-subject,,true
-isbn,,,true,
+creator,Author,,,Author
+date,Year,,,Year
+subject,,true,,
 publisher,,,true,
-subcollection,,,true,
-reading_list,,,true,
-shelf_location,,,true,
-reading_status,,,true,
-mode_acquisition,,,true,
-notes,,,true,
+isbn,,,true,
+location,,true,,

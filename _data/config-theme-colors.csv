@@ -1,9 +1,9 @@
 color_class,color
-primary,
-secondary,
-success,
-info,
-warning,
-danger,
-light,
-dark,
+primary,#8a2b1f
+secondary,#5c544a
+success,#3f6b4a
+info,#3b5f7a
+warning,#b8862b
+danger,#a3302a
+light,#efe7d8
+dark,#211d18
