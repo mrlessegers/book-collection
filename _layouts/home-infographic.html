@@ -1,30 +1,35 @@
 ---
-# Default home page with boxes providing collection stats
-layout: page
+# Home page: introduction, collection stats, a shelf of covers, top subjects and data downloads
+layout: default
 ---
-<div class="row">
+<div class="container py-5">
 
-  <div class="col-md-8">
+  <section class="home-intro">
+   <div class="row gy-4 align-items-end">
+    <div class="col-lg-7">
+      <p class="eyebrow">About the collection</p>
+      <p class="lede">{{ site.description }}</p>
+      {%- assign about = site.data.config-nav | where: "stub","/about.html" | size -%}{% if about > 0 %}
+      <a class="link-arrow" href="{{ '/about.html' | relative_url }}">Read more about the shelf <span aria-hidden="true">&rarr;</span></a>{% endif %}
+    </div>
+    <div class="col-lg-5">
+      {% include index/stats.html %}
+    </div>
+   </div>
+  </section>
 
-    {% include index/description.html %}
-    {% include index/carousel.html title="Sample Items" height="300" %}
-  
-  </div>
-  <div class="col-md-4">  
+  {% include index/cover-shelf.html title="From the shelf" max=8 %}
 
-    {% include index/time.html %}
+  <section class="home-section" aria-labelledby="subjects-heading">
+    <div class="section-head">
+      <h2 id="subjects-heading" class="section-title">Top subjects</h2>
+      <a class="section-link" href="{{ '/subjects.html' | relative_url }}">All subjects <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    {% include index/featured-terms.html field="subject" btn-color="outline-dark" max=10 %}
+  </section>
 
-    {% include index/featured-terms.html field="subject" title="Top Subjects" btn-color="primary" %}
+  {{ content }}
 
-    {% include index/featured-terms.html field="location" title="Locations" btn-color="outline-secondary" %}
+  {% include index/data-download.html %}
 
-    {% include index/objects.html %}
-
-  </div>
-  <div class="col-md-12">
-
-    {% include index/data-download.html %}
-
-  </div>
-  
 </div>
