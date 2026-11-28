@@ -1,5 +1,5 @@
 field,display_name,browse_link,external_link
-identifier,Identifier,,
+isbn,ISBN,,
 title,Title,,
 creator,Author,true,
 date,Date of Publication,,
