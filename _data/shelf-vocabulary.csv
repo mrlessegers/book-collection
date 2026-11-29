@@ -8,5 +8,7 @@ condition,Like new,No visible wear
 condition,Brittle pages,Paper is yellowing or cracking; handle with care
 condition,Pee damage,Urine staining or odor (e.g. from pets)
 reading_status,To read,Not yet read
+reading_status,Currently reading,Being read now
 reading_status,Done,Read
 reading_status,Reference,Consulted rather than read through
+reading_status,Did not finished (DNF),Started but set aside for good

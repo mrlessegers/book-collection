@@ -240,6 +240,9 @@ main > .container > h2:first-child + p {
 .status:hover { text-decoration: none; filter: brightness(0.96); }
 .status-to-read { color: var(--gold); background-color: var(--gold-wash); }
 .status-reading, .status-in-progress { color: var(--blue); background-color: var(--blue-wash); }
+.status-currently-reading { color: var(--blue); background-color: var(--blue-wash); }
+/* both spellings, so it still matches if trailing dashes are later trimmed from class names */
+.status-did-not-finished-dnf-, .status-did-not-finished-dnf { color: var(--ink-soft); background-color: var(--paper-deep); }
 .status-done, .status-read, .status-finished { color: var(--green); background-color: var(--green-wash); }
 .status-reference { color: var(--accent); background-color: var(--accent-wash); }
 
