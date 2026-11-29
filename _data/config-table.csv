@@ -1,5 +1,8 @@
 field,display_name
 title,Title
-date,Date
-description,Description
+creator,Author
+date,Year
+publisher,Publisher
 subject,Subjects
+reading_status,Status
+rating,Rating

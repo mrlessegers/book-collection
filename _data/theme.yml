@@ -59,9 +59,9 @@ year-nav-increment: 5 # set increments when auto gen nav years
 #
 # add metadata fields for export in data downloads (tip: paste in first row of csv)
 # comma delimited list, reference url is automatic
-metadata-export-fields: "title,creator,date,description,subject,location,latitude,longitude,source,identifier,type,format,language,rights,rightsstatement"
+metadata-export-fields: "title,creator,date,publisher,isbn,subject,subcollection,reading_list,shelf_location,date_shelved,reading_status,date_read,rating,review,date_acquisition,mode_acquisition,previous_owner,rights,record_history,notes,type,format"
 # generate a facets list for given fields, comma delimited
-metadata-facets-fields: "subject,creator,format"
+metadata-facets-fields: "subject,creator,publisher,subcollection,reading_status,previous_owner"
 
 ##########
 # COMPOUND OBJECTS

@@ -6,10 +6,15 @@ isbn,ISBN,,,Bibliographic
 subject,Subjects,true,,Classification
 subcollection,Sub-collection,true,,Classification
 reading_list,Reading list,true,,Classification
-reading_status,Reading status,true,,On the shelf
+reading_status,Status,true,,Reading
+date_read,Date read,,,Reading
+rating,My rating,,,Reading
+review,My take,,,Reading
 shelf_location,Shelf location,,,On the shelf
 date_shelved,Date shelved,,,On the shelf
 date_acquisition,Acquired,,,Provenance
 mode_acquisition,Mode of acquisition,true,,Provenance
-record_history,Record history,,,Provenance
+previous_owner,Previous owners,true,,Provenance
+rights,Cover image,,,Rights & record
+record_history,Record history,,,Rights & record
 notes,Notes,,,Notes

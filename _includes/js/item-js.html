@@ -109,7 +109,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
     function generateMetadata(item) {
         var sectionOrder = [];
         var sectionRows = {};
-        var monoFields = ["isbn", "identifier", "shelf_location", "date_shelved", "date_acquisition", "record_history", "objectid"];
+        var monoFields = ["isbn", "identifier", "shelf_location", "date_shelved", "date_read", "date_acquisition", "record_history", "objectid"];
         var tagFields = ["subject"];
         function addRow(section, field, label, value) {
             if (!sectionRows[section]) { sectionRows[section] = ""; sectionOrder.push(section); }
@@ -126,6 +126,9 @@ function displayItem(record, prev_id, next_id, compound_object) {
                 value = terms.map(function(t){ return '<a class="status status-' + t.toLowerCase().replace(/[^a-z0-9]+/g, "-") + '" href="' + browseHref(t) + '">' + t + '</a>'; }).join(" ");
             } else if (tagFields.indexOf({{ f.field | jsonify }}) != -1) {
                 value = '<ul class="tag-list list-unstyled mb-0">' + terms.map(function(t){ return '<li><a class="tag" href="' + browseHref(t) + '">' + t + '</a></li>'; }).join("") + '</ul>';
+            } else if ({{ f.field | jsonify }} == "previous_owner") {
+                /* chain of owners, oldest first: "Teddy Co; Adrian M." */
+                value = terms.map(function(t){ return '<a href="' + browseHref(t) + '">' + t + '</a>'; }).join(' <span class="owner-sep" aria-label="then">&rarr;</span> ');
             } else {
                 value = terms.map(function(t){ return '<a href="' + browseHref(t) + '">' + t + '</a>'; }).join("; ");
             }
@@ -133,6 +136,22 @@ function displayItem(record, prev_id, next_id, compound_object) {
             value = '<a href="' + raw + '" target="_blank" rel="noopener">' + raw + '</a>';
             {%- else %}
             value = raw;
+            if ({{ f.field | jsonify }} == "rating") {
+                /* accepts "4", "4/5" or "3.5" (out of 5) */
+                var score = parseFloat(raw);
+                if (!isNaN(score)) {
+                    score = Math.max(0, Math.min(5, score));
+                    var full = Math.floor(score), half = (score - full) >= 0.5;
+                    var stars = "";
+                    for (var st = 0; st < 5; st++) {
+                        stars += '<span class="star' + (st < full ? ' on' : (st == full && half ? ' half' : '')) + '">&#9733;</span>';
+                    }
+                    value = '<span class="rating" role="img" aria-label="' + score + ' out of 5">' + stars + '</span> <span class="rating-num">' + score + '/5</span>';
+                }
+            }
+            if ({{ f.field | jsonify }} == "review") {
+                value = '<blockquote class="review">' + raw.split(/\n\s*\n/).map(function(para){ return '<p>' + para + '</p>'; }).join("") + '</blockquote>';
+            }
             if ({{ f.field | jsonify }} == "isbn") {
                 var isbnDigits = raw.replace(/[^0-9Xx]/g, "");
                 if (isbnDigits.length == 10 || isbnDigits.length == 13) {

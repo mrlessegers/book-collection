@@ -893,3 +893,44 @@ table .timeline-thumb { max-height: 160px; }
 #technical { background-color: var(--paper-deep) !important; margin-bottom: -5rem !important; padding-bottom: 5rem !important; }
 #technical > .container { background-color: var(--card) !important; border-color: var(--rule) !important; }
 #technical h3 { font-size: 1.3rem; }
+
+/* ---------- reading fields: rating, review, owner chain ---------- */
+
+.rating {
+    display: inline-flex;
+    gap: 0.1rem;
+    font-size: 1.05rem;
+    line-height: 1;
+    vertical-align: -0.05em;
+}
+.star { color: var(--rule); }
+.star.on { color: var(--accent); }
+.star.half {
+    background: linear-gradient(90deg, var(--accent) 50%, var(--rule) 50%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.rating-num {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-faint);
+    margin-left: 0.35rem;
+}
+@media (min-width: 576px) {
+    /* the review spans the full width of the card, label above */
+    .meta-row.meta-review { grid-template-columns: 1fr; gap: 0.4rem; }
+}
+.review {
+    margin: 0;
+    padding: 0.1rem 0 0.1rem 1rem;
+    border-left: 2px solid var(--accent);
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+    font-style: italic;
+    line-height: 1.5;
+    color: var(--ink);
+}
+.review p { margin: 0 0 0.6rem; }
+.review p:last-child { margin-bottom: 0; }
+.owner-sep { color: var(--ink-faint); margin: 0 0.3rem; }
