@@ -1,0 +1,12 @@
+field,value,meaning
+disposition,Permanent,Core of the collection; will always be kept
+disposition,Retained,Kept for now; review periodically
+disposition,For Disposal,To be discarded or recycled
+disposition,For Donation,To be given away to a person or institution
+disposition,For Sale,To be sold
+condition,Like new,No visible wear
+condition,Brittle pages,Paper is yellowing or cracking; handle with care
+condition,Pee damage,Urine staining or odor (e.g. from pets)
+reading_status,To read,Not yet read
+reading_status,Done,Read
+reading_status,Reference,Consulted rather than read through

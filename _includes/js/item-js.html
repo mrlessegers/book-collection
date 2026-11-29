@@ -122,7 +122,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
             raw = String(item[{{ f.field | jsonify }}]);
             {%- if f.browse_link == "true" %}
             terms = raw.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t != ""; });
-            if ({{ f.field | jsonify }} == "reading_status") {
+            if (["reading_status", "disposition", "condition"].indexOf({{ f.field | jsonify }}) != -1) {
                 value = terms.map(function(t){ return '<a class="status status-' + t.toLowerCase().replace(/[^a-z0-9]+/g, "-") + '" href="' + browseHref(t) + '">' + t + '</a>'; }).join(" ");
             } else if (tagFields.indexOf({{ f.field | jsonify }}) != -1) {
                 value = '<ul class="tag-list list-unstyled mb-0">' + terms.map(function(t){ return '<li><a class="tag" href="' + browseHref(t) + '">' + t + '</a></li>'; }).join("") + '</ul>';

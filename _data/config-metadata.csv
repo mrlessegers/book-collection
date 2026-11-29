@@ -12,6 +12,8 @@ rating,My rating,,,Reading
 review,My take,,,Reading
 shelf_location,Shelf location,,,On the shelf
 date_shelved,Date shelved,,,On the shelf
+condition,Condition,true,,On the shelf
+disposition,Disposition,true,,On the shelf
 date_acquisition,Acquired,,,Provenance
 mode_acquisition,Mode of acquisition,true,,Provenance
 previous_owner,Previous owners,true,,Provenance

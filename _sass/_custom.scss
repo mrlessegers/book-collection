@@ -934,3 +934,13 @@ table .timeline-thumb { max-height: 160px; }
 .review p { margin: 0 0 0.6rem; }
 .review p:last-child { margin-bottom: 0; }
 .owner-sep { color: var(--ink-faint); margin: 0 0.3rem; }
+
+/* disposition and condition badges (values from _data/shelf-vocabulary.csv) */
+.status-permanent { color: var(--green); background-color: var(--green-wash); }
+.status-retained { color: var(--blue); background-color: var(--blue-wash); }
+.status-for-donation { color: var(--gold); background-color: var(--gold-wash); }
+.status-for-sale { color: #5e3f7a; background-color: #ebe2f1; }
+.status-for-disposal { color: var(--ink-soft); background-color: var(--paper-deep); text-decoration: line-through; text-decoration-color: rgba(92, 84, 74, 0.5); }
+.status-like-new { color: var(--green); background-color: var(--green-wash); }
+.status-brittle-pages { color: var(--gold); background-color: var(--gold-wash); }
+.status-pee-damage { color: #a3302a; background-color: #f6dedb; }

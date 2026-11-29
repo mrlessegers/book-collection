@@ -1,1 +1,1 @@
-objectid,filename,youtubeid,vimeoid,type,format,title,creator,date,publisher,isbn,subject,subcollection,reading_list,shelf_location,date_shelved,reading_status,date_read,rating,review,date_acquisition,mode_acquisition,previous_owner,rights,record_history,notes
+objectid,filename,youtubeid,vimeoid,type,format,title,creator,date,publisher,isbn,subject,subcollection,reading_list,shelf_location,date_shelved,condition,disposition,reading_status,date_read,rating,review,date_acquisition,mode_acquisition,previous_owner,rights,record_history,notes
