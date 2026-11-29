@@ -163,7 +163,8 @@ function displayItem(record, prev_id, next_id, compound_object) {
                 }
             }
             if ({{ f.field | jsonify }} == "review") {
-                value = '<blockquote class="review">' + raw.split(/\n\s*\n/).map(function(para){ return '<p>' + para + '</p>'; }).join("") + '</blockquote>';
+                /* plain text: a blank line starts a new paragraph; text that already has <p> tags is used as is */
+                value = '<blockquote class="review">' + (/<p[\s>]/i.test(raw) ? raw : raw.split(/\n\s*\n/).map(function(para){ return '<p>' + para + '</p>'; }).join("")) + '</blockquote>';
             }
             if ({{ f.field | jsonify }} == "isbn") {
                 var isbnDigits = raw.replace(/[^0-9Xx]/g, "");
