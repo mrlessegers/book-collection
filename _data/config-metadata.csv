@@ -10,7 +10,7 @@ reading_status,Status,true,,Reading
 date_read,Date read,,,Reading
 rating,My rating,,,Reading
 review,My take,,,Reading
-shelf_location,Shelf location,,,On the shelf
+shelf_location,Shelf location,true,,On the shelf
 date_shelved,Date shelved,,,On the shelf
 condition,Condition,true,,On the shelf
 disposition,Disposition,true,,On the shelf

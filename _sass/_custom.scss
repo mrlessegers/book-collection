@@ -948,3 +948,8 @@ table .timeline-thumb { max-height: 160px; }
 .status-browning-pages { color: #7a5230; background-color: #efe2d2; }
 .status-brittle-pages { color: var(--gold); background-color: var(--gold-wash); }
 .status-pee-damage { color: #a3302a; background-color: #f6dedb; }
+
+/* nested shelf location links */
+.loc-sep { color: var(--ink-faint); margin: 0 0.2rem; }
+.meta-shelf_location dd a { color: var(--ink); border-bottom: 1px solid var(--rule-strong); }
+.meta-shelf_location dd a:hover { color: var(--accent); border-bottom-color: var(--accent); text-decoration: none; }

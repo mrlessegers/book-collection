@@ -60,7 +60,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
                 if (sm) { suffix = " " + sm[1]; given = given.slice(0, sm.index); }
                 display = given + " " + parts[0].trim() + suffix;
             }
-            return '<a href="{{ '/browse.html' | relative_url }}#' + encodeURIComponent(n) + '">' + display + '</a>' + ed;
+            return '<a href="{{ '/browse.html' | relative_url }}#' + encodeURIComponent('creator:' + n) + '">' + display + '</a>' + ed;
         }).join(", "));
     }
     var imprint = [record.publisher, record.date].filter(function(v){ return v; }).join(", ");
@@ -111,21 +111,34 @@ function displayItem(record, prev_id, next_id, compound_object) {
         var sectionRows = {};
         var monoFields = ["isbn", "identifier", "shelf_location", "date_shelved", "date_read", "date_acquisition", "record_history", "objectid"];
         var tagFields = ["subject"];
+        var hierarchyFields = ["shelf_location"];
         function addRow(section, field, label, value) {
             if (!sectionRows[section]) { sectionRows[section] = ""; sectionOrder.push(section); }
             sectionRows[section] += '<div class="meta-row meta-' + field + '"><dt>' + label + '</dt><dd' + (monoFields.indexOf(field) != -1 ? ' class="data-mono"' : '') + '>' + value + '</dd></div>';
         }
-        function browseHref(term) { return '{{ '/browse.html' | relative_url }}#' + encodeURIComponent(term); }
+        var currentField;
+        /* links filter Browse on this exact field, e.g. browse.html#reading_status:Reference */
+        function browseHref(term) { return '{{ '/browse.html' | relative_url }}#' + encodeURIComponent(currentField + ':' + term); }
         var raw, terms, value;
         {% for f in fields %}
         if (item[{{ f.field | jsonify }}]) {
             raw = String(item[{{ f.field | jsonify }}]);
+            currentField = {{ f.field | jsonify }};
             {%- if f.browse_link == "true" %}
             terms = raw.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t != ""; });
             if (["reading_status", "disposition", "condition"].indexOf({{ f.field | jsonify }}) != -1) {
                 value = terms.map(function(t){ return '<a class="status status-' + t.toLowerCase().replace(/[^a-z0-9]+/g, "-") + '" href="' + browseHref(t) + '">' + t + '</a>'; }).join(" ");
             } else if (tagFields.indexOf({{ f.field | jsonify }}) != -1) {
                 value = '<ul class="tag-list list-unstyled mb-0">' + terms.map(function(t){ return '<li><a class="tag" href="' + browseHref(t) + '">' + t + '</a></li>'; }).join("") + '</ul>';
+            } else if (hierarchyFields.indexOf({{ f.field | jsonify }}) != -1) {
+                /* nested location "Room - Shelf - Level": each level links to everything under it */
+                value = terms.map(function(t) {
+                    var levels = t.split(" - "), path = [];
+                    return levels.map(function(level) {
+                        path.push(level.trim());
+                        return '<a href="' + browseHref(path.join(" - ")) + '">' + level.trim() + '</a>';
+                    }).join(' <span class="loc-sep" aria-hidden="true">&rsaquo;</span> ');
+                }).join("<br>");
             } else if ({{ f.field | jsonify }} == "previous_owner") {
                 /* chain of owners, oldest first: "Teddy Co; Adrian M." */
                 value = terms.map(function(t){ return '<a href="' + browseHref(t) + '">' + t + '</a>'; }).join(' <span class="owner-sep" aria-label="then">&rarr;</span> ');

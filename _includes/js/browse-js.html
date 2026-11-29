@@ -7,12 +7,25 @@
 {%- assign items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
 {% endif %}
 {%- assign fields = site.data.config-browse -%}
+{% comment %}
+    Search-only fields: anything the site links to Browse must be searchable here, or the link finds nothing.
+    These are added automatically (searchable, but not shown on cards):
+    - every field with browse_link "true" in _data/config-metadata.csv (item page links)
+    - the subject cloud fields (subjects-fields in _data/theme.yml)
+    - subject (home page "Top subjects" tags)
+    Fields already listed in _data/config-browse.csv are skipped.
+{% endcomment %}
+{%- assign browse_field_names = fields | map: 'field' -%}
+{%- capture linked_fields -%}{% for f in site.data.config-metadata %}{% if f.browse_link == 'true' %}{{ f.field }};{% endif %}{% endfor %}{{ site.data.theme.subjects-fields }};subject{%- endcapture -%}
+{%- assign linked_fields = linked_fields | split: ';' -%}
+{%- capture search_only_list -%};{% for l in linked_fields %}{% assign ls = l | strip %}{% assign ls_key = ls | prepend: ';' | append: ';' %}{% if ls != '' %}{% unless browse_field_names contains ls %}{% unless search_only_list contains ls_key %}{{ ls }};{% endunless %}{% endunless %}{% endif %}{% endfor %}{%- endcapture -%}
+{%- assign search_only_fields = search_only_list | split: ';' -%}
 <script>
 
 /* add items */
 var items = [
     {% for i in items %}
-    { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
+    { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %}{% for sf in search_only_fields %}{% if sf != '' and i[sf] %}{{ sf | jsonify }}:{{ i[sf] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
 ];
 
 /* escape text before inserting it into the page */
@@ -79,7 +92,7 @@ function makeCard(obj) {
         var btns = obj[{{ f.field | jsonify }}].split(";");
         for (var i = 0, len = btns.length; i < len; i++) {
             if(btns[i].trim() != "") {
-                tags += '<li><a class="tag tag-sm" href="{{ page.url | relative_url }}#' + encodeURIComponent(btns[i].trim()) + '">' + escHtml(btns[i].trim()) + '</a></li>';
+                tags += '<li><a class="tag tag-sm" href="{{ page.url | relative_url }}#' + encodeURIComponent({{ f.field | append: ':' | jsonify }} + btns[i].trim()) + '">' + escHtml(btns[i].trim()) + '</a></li>';
             }
         }
     {% elsif f.field == 'creator' %}
@@ -98,13 +111,33 @@ function makeCard(obj) {
 }
 
 /* filter items function */
+/* field labels, for "field:value" filters coming from item pages and tags */
+var fieldLabels = { {% for f in site.data.config-metadata %}{{ f.field | jsonify }}: {{ f.display_name | default: f.field | jsonify }}, {% endfor %}{% for f in fields %}{% unless f.display_name == nil %}{{ f.field | jsonify }}: {{ f.display_name | jsonify }}, {% endunless %}{% endfor %}"title": "Title" };
+if (!fieldLabels["subject"]) { fieldLabels["subject"] = "Subjects"; }
+/* fields whose values are nested with " - " (e.g. "Sikatuna - Ref Shelf - Level 1") */
+var hierarchyFields = ["shelf_location"];
+
 function filterItems(arr,q) {
     // show loading icon
     loadingIcon.classList.remove("d-none");
     var display_q = q.trim();
+    var matchLabel = " matching &ldquo;" + escHtml(display_q) + "&rdquo;";
+    // "field:value" = exact match on one field (used by every clickable value on the site)
+    var scoped = display_q.match(/^([a-z_]+):(.+)$/i);
+    if (scoped && fieldLabels[scoped[1]] === undefined) { scoped = null; }
     // dont filter if no q 
     if (q=="") { 
         var filteredItems = arr; 
+    } else if (scoped) {
+        var scopeField = scoped[1], scopeTerm = scoped[2].trim().toUpperCase();
+        var filteredItems = arr.filter(function(it) {
+            return it[scopeField] && String(it[scopeField]).split(";").some(function(v){
+                v = v.trim().toUpperCase();
+                // nested fields (Room - Shelf - Level) also match everything below the chosen level
+                return v == scopeTerm || (hierarchyFields.indexOf(scopeField) != -1 && v.indexOf(scopeTerm + " - ") == 0);
+            });
+        });
+        matchLabel = " &middot; " + escHtml(fieldLabels[scopeField]) + ": <strong>" + escHtml(scoped[2].trim()) + "</strong>";
     } else {
         q = q.trim().toUpperCase(); 
         // js indexOf filter
@@ -120,7 +153,7 @@ function filterItems(arr,q) {
         }
     }
     // add number 
-    document.querySelector("#numberOf").innerHTML = (filteredItems.length == items.length ? "<strong>" + items.length + "</strong> volumes" : "<strong>" + filteredItems.length + "</strong> of " + items.length + " volumes") + (q != "" ? " matching &ldquo;" + escHtml(display_q) + "&rdquo;" : "");
+    document.querySelector("#numberOf").innerHTML = (filteredItems.length == items.length ? "<strong>" + items.length + "</strong> volumes" : "<strong>" + filteredItems.length + "</strong> of " + items.length + " volumes") + (q != "" ? matchLabel : "");
     
     // add stuff, make cards first in giant var, then add all at once to speed things up
     var cards = "";
