@@ -1201,3 +1201,117 @@ table .timeline-thumb { max-height: 160px; }
     .subject-panel, .subject-panel-img { transition: none; }
     .subject-panel:hover, .subject-panel:hover .subject-panel-img { transform: none; }
 }
+
+/* ---------- timeline page: date filters + vertical timeline ---------- */
+
+.tl-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+}
+@media (min-width: 992px) {
+    .tl-layout { grid-template-columns: 16rem minmax(0, 1fr); gap: 2.5rem; }
+    .tl-sidebar { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; }
+}
+.tl-filters {
+    background-color: var(--card);
+    border: 1px solid var(--rule);
+    border-top: 3px solid var(--accent);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+.tl-filters-toggle {
+    padding: 0.85rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    cursor: pointer;
+}
+.tl-active-count { color: var(--ink-soft); }
+.tl-panel { padding: 0 1rem 1rem; }
+.tl-label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-bottom: 0.35rem;
+}
+.tl-panel .form-select { background-color: var(--paper); border-color: var(--rule-strong); margin-bottom: 0.5rem; }
+.tl-group { border-top: 1px dashed var(--rule); padding: 0.6rem 0 0.2rem; }
+.tl-group summary {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1rem;
+    cursor: pointer;
+    padding: 0.15rem 0;
+}
+.tl-empty { font-family: var(--font-body); font-weight: 400; font-size: 0.85rem; color: var(--ink-faint); font-style: italic; }
+.tl-options { margin: 0.35rem 0 0.25rem; }
+.tl-options label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.18rem 0;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+.tl-options input { accent-color: var(--accent); }
+.tl-n { margin-left: auto; font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-faint); }
+.tl-nodate { font-style: italic; color: var(--ink-soft); }
+
+.tl-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--rule-strong); margin-bottom: 1.5rem; }
+.tl-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.tl-chip {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background-color: var(--accent-wash);
+    color: var(--accent);
+}
+.tl-chip:hover { background-color: var(--accent); color: var(--paper); }
+
+/* results: one grid ordered by the chosen date, each cover tagged with its year */
+.tl-dir { margin-left: auto; }
+.tl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.75rem 1.25rem;
+    margin: 0;
+    padding: 0;
+}
+@media (min-width: 576px) { .tl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .tl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tl-card { scroll-margin-top: 1rem; }
+.tl-year-tag {
+    position: absolute;
+    top: 0.6rem;
+    left: 0;
+    z-index: 1;
+    padding: 0.2rem 0.6rem 0.2rem 0.7rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--paper);
+    background-color: var(--accent);
+    border-radius: 0 2px 2px 0;
+    box-shadow: 0 1px 3px rgba(33, 29, 24, 0.35);
+}
+.tl-year-tag.is-approx { background-color: var(--ink-soft); }
+.tl-card-nodate .tl-year-tag { background-color: var(--paper-deep); color: var(--ink-soft); }
+.tl-card.tl-target .cover { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tl-card a { display: block; color: var(--ink); }
+.tl-card a:hover { text-decoration: none; }
+.tl-card a:hover .tl-card-title { color: var(--accent); }
+.tl-card a:hover .cover { transform: translateY(-3px); }
+.tl-card-body { display: block; margin-top: 0.6rem; }
+.tl-card-title { display: block; font-family: var(--font-display); font-weight: 600; font-size: 1rem; line-height: 1.25; }
+.tl-card-meta { display: block; font-size: 0.85rem; color: var(--ink-soft); margin-top: 0.15rem; }
+.tl-card-date { display: block; font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint); margin-top: 0.25rem; }
+.tl-none { color: var(--ink-soft); padding: 2rem 0; }

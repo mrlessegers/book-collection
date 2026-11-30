@@ -1,0 +1,204 @@
+---
+# Timeline page: a filter-by-date sidebar + the matching volumes in a grid, ordered by date, each tagged with its year.
+# Date fields used (any may be blank): date, date_acquisition, date_read, date_shelved, target_year.
+# Accepted date forms: 1997, 4/3/2025 (M/D/YYYY), 2025-04-03, and decade-only values such as 2010s.
+layout: default
+---
+{%- assign tl-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
+<div class="container py-4 timeline-page">
+    {{ content }}
+    <div class="tl-layout">
+        <aside class="tl-sidebar" aria-label="Filter by date">
+            <details class="tl-filters" open>
+                <summary class="tl-filters-toggle">Filters <span id="tl-active-count" class="tl-active-count"></span></summary>
+                <div class="tl-panel">
+                    <label class="tl-label" for="tl-arrange">Order and label by</label>
+                    <select id="tl-arrange" class="form-select form-select-sm"></select>
+                    <div id="tl-groups"></div>
+                    <button type="button" id="tl-reset" class="btn btn-outline-secondary btn-sm w-100 mt-3">Clear all filters</button>
+                </div>
+            </details>
+        </aside>
+        <section class="tl-main" aria-live="polite">
+            <div class="tl-summary">
+                <p id="tl-count" class="browse-count mb-0"></p>
+                <ul id="tl-chips" class="tl-chips list-unstyled"></ul>
+                <label class="subject-sort tl-dir"><span>Order</span>
+                    <select id="tl-dir" class="form-select form-select-sm">
+                        <option value="asc">Oldest first</option>
+                        <option value="desc">Newest first</option>
+                    </select>
+                </label>
+            </div>
+            <ol id="tl-timeline" class="tl-grid list-unstyled"></ol>
+        </section>
+    </div>
+</div>
+<script>
+(function() {
+    /* the date fields: label shown in the sidebar, and how its values are grouped */
+    var FIELDS = [
+        { field: "date", label: "Published", group: "decade" },
+        { field: "date_acquisition", label: "Acquired", group: "year" },
+        { field: "date_read", label: "Read", group: "year" },
+        { field: "date_shelved", label: "Shelved", group: "year" },
+        { field: "target_year", label: "Target year (to read)", group: "year" }
+    ];
+    var items = [ {% for i in tl-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | jsonify }}, "status": {{ i.reading_status | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "date_acquisition": {{ i.date_acquisition | default: "" | strip | jsonify }}, "date_read": {{ i.date_read | default: "" | strip | jsonify }}, "date_shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "target_year": {{ i.target_year | default: "" | strip | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function names(value) {
+        return value.split(";").map(function(n) {
+            n = n.replace(/\s*\([^)]*\)/, "").trim();
+            var parts = n.split(",");
+            if (parts.length != 2) { return n; }
+            var given = parts[1].trim(), suffix = "";
+            var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+            if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+            return given + " " + parts[0].trim() + suffix;
+        }).filter(function(n){ return n != ""; }).join(", ");
+    }
+    /* parse a date value into { year, decade, sort, label, approx } or null */
+    function parse(v) {
+        v = String(v || "").trim();
+        if (!v) { return null; }
+        var m;
+        if ((m = v.match(/^(\d{4})s$/))) { var d = +m[1]; return { year: null, decade: d, sort: d * 10000 + 9999, label: m[1] + "s", approx: true }; }
+        if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) { var y = +m[3]; return { year: y, decade: y - y % 10, sort: y * 10000 + (+m[1]) * 100 + (+m[2]), label: MONTHS[+m[1] - 1] + " " + (+m[2]) + ", " + y }; }
+        if ((m = v.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/))) { var y2 = +m[1]; return { year: y2, decade: y2 - y2 % 10, sort: y2 * 10000 + (+m[2]) * 100 + (+(m[3] || 0)), label: (m[3] ? MONTHS[+m[2] - 1] + " " + (+m[3]) + ", " : MONTHS[+m[2] - 1] + " ") + y2 }; }
+        if ((m = v.match(/(\d{4})/))) { var y3 = +m[1]; return { year: y3, decade: y3 - y3 % 10, sort: y3 * 10000, label: String(y3) }; }
+        return null;
+    }
+    /* which sidebar bucket a value falls in */
+    function bucketOf(f, p) {
+        if (!p) { return null; }
+        if (f.group == "decade") { return p.decade + "s"; }
+        return p.approx ? p.label + " (year unknown)" : String(p.year);
+    }
+    function bucketSort(k) { var m = k.match(/^(\d{4})/); return m ? (+m[1]) * 10 + (/unknown/.test(k) ? 9 : 0) : 99999; }
+
+    items.forEach(function(it) {
+        it.parsed = {};
+        FIELDS.forEach(function(f) { it.parsed[f.field] = parse(it[f.field]); });
+    });
+    var collections = [];
+    items.forEach(function(it){ if (it.collection && collections.indexOf(it.collection) == -1) { collections.push(it.collection); } });
+
+    /* state: arrange-by field + selected buckets per field (+ collection) */
+    var state = { by: "date", dir: "asc", sel: {} };
+    FIELDS.forEach(function(f){ state.sel[f.field] = []; });
+    state.sel.collection = [];
+
+    var arrangeSel = document.getElementById("tl-arrange");
+    arrangeSel.innerHTML = FIELDS.map(function(f){ return '<option value="' + f.field + '">' + esc(f.label) + '</option>'; }).join("");
+
+    /* sidebar: one collapsible checkbox group per date field, plus collection */
+    function buildSidebar() {
+        var html = "";
+        FIELDS.forEach(function(f) {
+            var counts = {};
+            var none = 0;
+            items.forEach(function(it) { var b = bucketOf(f, it.parsed[f.field]); if (b) { counts[b] = (counts[b] || 0) + 1; } else { none++; } });
+            var keys = Object.keys(counts).sort(function(a, b){ return bucketSort(a) - bucketSort(b); });
+            html += '<details class="tl-group"' + (keys.length ? ' open' : '') + '><summary>' + esc(f.label) + (keys.length ? '' : ' <span class="tl-empty">no dates yet</span>') + '</summary>';
+            if (keys.length) {
+                html += '<ul class="list-unstyled tl-options">' + keys.map(function(k) {
+                    return '<li><label><input type="checkbox" data-field="' + f.field + '" value="' + esc(k) + '"> <span>' + esc(k) + '</span><span class="tl-n">' + counts[k] + '</span></label></li>';
+                }).join("") + (none && none < items.length ? '<li><label><input type="checkbox" data-field="' + f.field + '" value="__none"> <span class="tl-nodate">No date</span><span class="tl-n">' + none + '</span></label></li>' : '') + '</ul>';
+            }
+            html += '</details>';
+        });
+        if (collections.length > 1) {
+            html += '<details class="tl-group" open><summary>Collection</summary><ul class="list-unstyled tl-options">' + collections.map(function(c) {
+                var n = items.filter(function(it){ return it.collection == c; }).length;
+                return '<li><label><input type="checkbox" data-field="collection" value="' + esc(c) + '"> <span>' + esc(c) + '</span><span class="tl-n">' + n + '</span></label></li>';
+            }).join("") + '</ul></details>';
+        }
+        document.getElementById("tl-groups").innerHTML = html;
+        document.querySelectorAll("#tl-groups input[type=checkbox]").forEach(function(cb) {
+            cb.addEventListener("change", function() {
+                var list = state.sel[cb.dataset.field];
+                var i = list.indexOf(cb.value);
+                if (cb.checked && i == -1) { list.push(cb.value); }
+                if (!cb.checked && i != -1) { list.splice(i, 1); }
+                render();
+            });
+        });
+    }
+
+    function matches(it) {
+        var ok = FIELDS.every(function(f) {
+            var s = state.sel[f.field];
+            if (!s.length) { return true; }
+            var b = bucketOf(f, it.parsed[f.field]);
+            return b ? s.indexOf(b) != -1 : s.indexOf("__none") != -1;
+        });
+        return ok && (!state.sel.collection.length || state.sel.collection.indexOf(it.collection) != -1);
+    }
+
+    function render() {
+        var shown = items.filter(matches);
+        var f = FIELDS.filter(function(x){ return x.field == state.by; })[0];
+        var dir = state.dir == "desc" ? -1 : 1;
+        /* one grid, ordered by the chosen date; volumes without that date go last */
+        shown.sort(function(a, b) {
+            var pa = a.parsed[f.field], pb = b.parsed[f.field];
+            if (!pa || !pb) { return (pa ? -1 : 0) + (pb ? 1 : 0) || a.title.localeCompare(b.title); }
+            return dir * (pa.sort - pb.sort) || a.title.localeCompare(b.title);
+        });
+        var seen = {};
+        document.getElementById("tl-timeline").innerHTML = shown.map(function(it) {
+            var p = it.parsed[f.field];
+            var tag = p ? (p.approx ? p.label : String(p.year)) : "No date";
+            /* the first card of each year carries an anchor, e.g. #y1997 */
+            var anchor = p && !p.approx && !seen[p.year] ? ' id="y' + p.year + '"' : '';
+            if (p && !p.approx) { seen[p.year] = true; }
+            var when = p && !p.approx && p.label.length > 5 ? p.label : "";
+            return '<li class="tl-card' + (p ? '' : ' tl-card-nodate') + '"' + anchor + '><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+                '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') +
+                '<span class="tl-year-tag' + (p && p.approx ? ' is-approx' : '') + '" title="' + esc(f.label) + '">' + esc(tag) + '</span></span>' +
+                '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\.\s*$/, "")) + '</span>' +
+                (it.creator ? '<span class="tl-card-meta">' + esc(names(it.creator)) + '</span>' : '') +
+                (when ? '<span class="tl-card-date">' + esc(f.label.replace(/ \(.*\)/, "")) + ' ' + esc(when) + '</span>' : '') + '</span></a></li>';
+        }).join("") || '<li class="tl-none">No volumes match these filters.</li>';
+
+        document.getElementById("tl-count").innerHTML = (shown.length == items.length ? "<strong>" + items.length + "</strong> volumes" : "<strong>" + shown.length + "</strong> of " + items.length + " volumes");
+        /* active filter chips */
+        var chips = [];
+        Object.keys(state.sel).forEach(function(field) {
+            var lab = field == "collection" ? "Collection" : FIELDS.filter(function(x){ return x.field == field; })[0].label;
+            state.sel[field].forEach(function(v) { chips.push('<li><button type="button" class="tl-chip" data-field="' + field + '" data-value="' + esc(v) + '">' + esc(lab) + ': ' + esc(v == "__none" ? "No date" : v) + ' <span aria-hidden="true">&times;</span><span class="visually-hidden"> remove</span></button></li>'); });
+        });
+        document.getElementById("tl-chips").innerHTML = chips.join("");
+        document.getElementById("tl-active-count").textContent = chips.length ? "(" + chips.length + ")" : "";
+        document.querySelectorAll(".tl-chip").forEach(function(b) {
+            b.addEventListener("click", function() {
+                var list = state.sel[b.dataset.field]; list.splice(list.indexOf(b.dataset.value), 1);
+                var cb = document.querySelector('#tl-groups input[data-field="' + b.dataset.field + '"][value="' + CSS.escape(b.dataset.value) + '"]');
+                if (cb) { cb.checked = false; }
+                render();
+            });
+        });
+    }
+
+    document.getElementById("tl-dir").addEventListener("change", function(e) { state.dir = e.target.value; render(); });
+    arrangeSel.addEventListener("change", function() { state.by = arrangeSel.value; render(); });
+    document.getElementById("tl-reset").addEventListener("click", function() {
+        Object.keys(state.sel).forEach(function(k){ state.sel[k] = []; });
+        document.querySelectorAll("#tl-groups input[type=checkbox]").forEach(function(cb){ cb.checked = false; });
+        render();
+    });
+    /* collapse the filter panel by default on small screens */
+    if (window.matchMedia("(max-width: 991.98px)").matches) { document.querySelector(".tl-filters").removeAttribute("open"); }
+
+    buildSidebar();
+    render();
+    /* links like timeline.html#y1997 (from item pages) jump to the first volume published that year */
+    var hash = decodeURIComponent(location.hash.slice(1));
+    if (/^y\d{4}$/.test(hash)) {
+        var target = document.getElementById(hash);
+        if (target) { target.scrollIntoView(); target.classList.add("tl-target"); }
+    }
+})();
+</script>
