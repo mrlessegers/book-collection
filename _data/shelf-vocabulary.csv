@@ -9,7 +9,7 @@ condition,Like new,No visible wear
 condition,Browning pages,"Acidification in progress: paper is yellowing or browning, still flexible"
 condition,Brittle pages,Paper cracks or crumbles when handled; handle with care
 condition,Pee damage,Urine staining or odor (e.g. from pets)
-condition,Rat bite marks,Gnawed edges or corners from rats or other rodents
+condition,Bite marks (rodent),Gnawed edges or corners from rats or other rodents
 reading_status,To read,Not yet read
 reading_status,Currently reading,Being read now
 reading_status,Done,Read
