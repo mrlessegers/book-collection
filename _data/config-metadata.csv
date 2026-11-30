@@ -7,6 +7,8 @@ subject,Subjects,true,,Classification
 subcollection,Sub-collection,true,,Classification
 reading_list,Reading list,true,,Classification
 reading_status,Status,true,,Reading
+reading_priority,Priority,true,,Reading
+target_year,Target year,true,,Reading
 date_read,Date read,,,Reading
 rating,My rating,,,Reading
 review,My take,,,Reading

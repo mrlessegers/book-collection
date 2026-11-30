@@ -5,4 +5,6 @@ subject,,true,,
 publisher,,,true,
 isbn,,,true,
 review,,,true,
+reading_priority,,,true,Reading priority
+target_year,,,true,Target year
 notes,,,true,

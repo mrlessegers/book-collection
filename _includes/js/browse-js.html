@@ -242,6 +242,12 @@ function sorting(json_object, key_to_sort_by) {
     function sortByKey(a, b) {
         var x = a[key_to_sort_by];
         var y = b[key_to_sort_by];
+        /* priority sorts by urgency, not alphabetically */
+        if (key_to_sort_by == "reading_priority") {
+            var rank = { "urgent": 1, "high": 2, "medium": 3, "low": 4 };
+            x = x ? (rank[x.trim().toLowerCase()] || 5) : null;
+            y = y ? (rank[y.trim().toLowerCase()] || 5) : null;
+        }
         if (typeof x === 'string' ) { x = x.toUpperCase(); }
         if (typeof y === 'string' ) { y = y.toUpperCase(); }
         return ((x==null) ? 1: (y==null) ? -1: (x < y) ? -1 : ((x > y) ? 1 : 0));

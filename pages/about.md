@@ -10,16 +10,21 @@ credits: true
 
 ## About the Shelf
 
-Adrian M's Shelf is a catalog of personally owned books and bibliographic materials, gathered across film, media studies, history, culture, politics, and the arts.
+Adrian M's Shelf is a catalog of personally owned books and bibliographic materials, spanning film, media studies, history, culture, politics, and the arts. It brings together two collections: the Teddy Co Collection, bequeathed to Adrian M., and his own Personal Collection.
 
-Each record describes one physical volume: its author, imprint and ISBN, the subjects it belongs to, where it sits on the shelf, how it was acquired, and whether it has been read. Covers are photographed from the copies themselves.
+Each record describes one physical volume: its creators, imprint and ISBN, the subjects it belongs to, where it sits on the shelf, its condition, how it was acquired and from whom, and where it stands in the reading queue, from to-read priority and target year to the date read, a rating and a short review. Cover images are drawn from online sources to help identify each volume.
 
 ## Using the Catalog
 
-- **Browse** shows every volume as a cover card. Filter by any word (a title, an author, a publisher, a subject) or sort by title, author or year.
+- **Browse** shows every volume as a cover card. Filter by any word (a title, an author, a publisher, a subject) or sort by title, author, year, reading priority or target year.
+- **Creators** lists every author, editor, translator and contributor. Each creator has a page with a short biography and every volume they are credited on.
 - **Subjects** lists the terms and authors in the collection. Select one to see every volume filed under it.
 - **Timeline** arranges the volumes by year of publication.
-- On each item page, select an author, subject, sub-collection or reading status to find related volumes.
+- On each item page, select any linked value (a subject, a shelf location, a condition, a reading status or priority) to find related volumes.
+
+## The Reading Queue
+
+Unread volumes carry a reading priority (Urgent, High, Medium or Low) and, where set, a target year to read them by. See what's [urgent](browse.html#reading_priority:Urgent) or [everything still to read](browse.html#reading_status:To%20read).
 
 ## Collection as Data
 
