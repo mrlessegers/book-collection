@@ -1,0 +1,39 @@
+---
+# Creators index: everyone credited in the collection, A-Z, with item counts
+layout: default
+---
+<div class="container py-4">
+    {{ content }}
+    <nav id="creator-letters" class="creator-letters" aria-label="Jump to letter"></nav>
+    <div id="creator-index"></div>
+</div>
+{% include js/creators-data.html %}
+<script>
+(function() {
+    var all = cbAllCreators();
+    var list = Object.keys(all).map(function(k){ return all[k]; });
+    list.sort(function(a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+    var groups = {}, order = [];
+    list.forEach(function(c) {
+        var letter = c.name.normalize("NFD").replace(/[̀-ͯ]/g, "").charAt(0).toUpperCase();
+        if (!/[A-Z]/.test(letter)) { letter = "#"; }
+        if (!groups[letter]) { groups[letter] = []; order.push(letter); }
+        groups[letter].push(c);
+    });
+    document.getElementById("creator-letters").innerHTML = order.map(function(l){ return '<a href="#letter-' + l + '">' + l + '</a>'; }).join("");
+    var html = "";
+    order.forEach(function(l) {
+        html += '<section class="creator-group" id="letter-' + l + '"><h2 class="creator-letter">' + l + '</h2><ul class="creator-list list-unstyled">';
+        groups[l].forEach(function(c) {
+            var info = cbCreators[c.key] || {};
+            var meta = [info.dates, info.description].filter(function(v){ return v; }).map(cbEsc).join(" &middot; ");
+            html += '<li><a class="creator-row" href="' + cbCreatorUrl(c.name) + '">' +
+                '<span class="creator-row-name">' + cbEsc(c.name) + (info.photo || info.bio ? ' <span class="creator-has-bio" title="Has a biography" aria-label="Has a biography">&bull;</span>' : '') + '</span>' +
+                (meta ? '<span class="creator-row-meta">' + meta + '</span>' : '') +
+                '<span class="creator-row-count">' + c.items.length + '</span></a></li>';
+        });
+        html += '</ul></section>';
+    });
+    document.getElementById("creator-index").innerHTML = html;
+})();
+</script>

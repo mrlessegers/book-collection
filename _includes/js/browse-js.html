@@ -36,8 +36,9 @@ function escHtml(s) {
 function displayNames(value) {
     return value.split(";").map(function(n) {
         n = n.trim();
-        var ed = /\(ed\.\)/.test(n) ? " (ed.)" : "";
-        n = n.replace(/\(ed\.\)/, "").trim();
+        var roleMatch = n.match(/\(([^)]*)\)/);
+        var ed = roleMatch ? " (" + roleMatch[1] + ")" : "";
+        n = n.replace(/\s*\([^)]*\)/, "").trim();
         var parts = n.split(",");
         if (parts.length != 2) { return n + ed; }
         var given = parts[1].trim(), suffix = "";
@@ -96,7 +97,11 @@ function makeCard(obj) {
             }
         }
     {% elsif f.field == 'creator' %}
-        card += '<p class="book-card-byline">' + escHtml(displayNames(obj[{{ f.field | jsonify }}])) + '</p>';
+        card += '<p class="book-card-byline">' + obj[{{ f.field | jsonify }}].split(";").filter(function(n){ return n.trim() != ""; }).map(function(n) {
+            var plainName = n.replace(/\s*\([^)]*\)/, "").trim();
+            if (/^various/i.test(plainName)) { return escHtml(n.trim()); }
+            return '<a href="{{ '/creator.html' | relative_url }}?name=' + encodeURIComponent(plainName) + '">' + escHtml(displayNames(n)) + '</a>';
+        }).join(", ") + '</p>';
     {% else %}
         details.push('<span class="book-card-detail" title="{{ f.display_name | escape }}">' + escHtml(obj[{{ f.field | jsonify }}]) + '</span>');
     {% endif %}

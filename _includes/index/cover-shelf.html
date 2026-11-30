@@ -29,7 +29,7 @@
     function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function firstAuthor(c) {
         if (!c) { return ""; }
-        var first = c.split(";")[0].replace(/\(ed\.\)/, "").trim();
+        var first = c.split(";")[0].replace(/\s*\([^)]*\)/, "").trim();
         var parts = first.split(",");
         var name = first;
         if (parts.length == 2) {

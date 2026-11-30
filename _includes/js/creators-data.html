@@ -1,0 +1,50 @@
+{% comment %}
+    Shared data + helpers for the creator pages.
+    - cbCreators: rows from _data/creators.csv, keyed by normalized name
+    - cbCreatorItems: minimal item records (id, title, creator, date, cover)
+    Names are matched without the role in brackets and ignoring case, so
+    "Kuhn, Annette (ed.)" in a book record matches "Kuhn, Annette" in creators.csv.
+{% endcomment %}
+{%- assign creator-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' | where_exp: 'item','item.creator' -%}
+<script>
+var cbCreators = {};
+{% for c in site.data.creators %}{% if c.name %}cbCreators[{{ c.name | strip | downcase | jsonify }}] = {
+    name: {{ c.name | strip | jsonify }}, dates: {{ c.dates | default: "" | jsonify }}, description: {{ c.description | default: "" | jsonify }},
+    bio: {{ c.bio | default: "" | jsonify }}, photo: {% if c.photo %}{% if c.photo contains '/' %}{{ c.photo | jsonify }}{% else %}{{ '/objects/creators/' | relative_url | append: c.photo | jsonify }}{% endif %}{% else %}""{% endif %},
+    photo_credit: {{ c.photo_credit | default: "" | jsonify }}, website: {{ c.website | default: "" | jsonify }},
+    wikipedia: {{ c.wikipedia | default: "" | jsonify }}, wikidata: {{ c.wikidata | default: "" | jsonify }}
+};
+{% endif %}{% endfor %}
+var cbCreatorItems = [ {% for i in creator-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | jsonify }}, "date": {{ i.date | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+function cbEsc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+/* "Kuhn, Annette (ed.)" -> { key: "kuhn, annette", name: "Kuhn, Annette", role: "ed." } */
+function cbParseCreator(n) {
+    var role = n.match(/\(([^)]*)\)/);
+    var name = n.replace(/\s*\([^)]*\)/, "").trim();
+    return { key: name.toLowerCase(), name: name, role: role ? role[1] : "" };
+}
+/* "Del Mundo, Clodualdo Jr." -> "Clodualdo Del Mundo Jr." */
+function cbDisplayName(name) {
+    var parts = name.split(",");
+    if (parts.length != 2) { return name.trim(); }
+    var given = parts[1].trim(), suffix = "";
+    var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+    if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+    return given + " " + parts[0].trim() + suffix;
+}
+function cbCreatorUrl(name) { return "{{ '/creator.html' | relative_url }}?name=" + encodeURIComponent(name); }
+/* every creator credited on at least one item, with their items and roles */
+function cbAllCreators() {
+    var map = {};
+    cbCreatorItems.forEach(function(it) {
+        it.creator.split(";").forEach(function(raw) {
+            if (raw.trim() == "" || /^various/i.test(raw.trim())) { return; }
+            var p = cbParseCreator(raw);
+            if (!map[p.key]) { map[p.key] = { key: p.key, name: (cbCreators[p.key] ? cbCreators[p.key].name : p.name), items: [] }; }
+            map[p.key].items.push({ item: it, role: p.role });
+        });
+    });
+    return map;
+}
+</script>

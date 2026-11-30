@@ -1,0 +1,70 @@
+---
+# Creator page: loads one creator by ?name= (as written in the creator field, e.g. creator.html?name=Lynch%2C%20David)
+layout: default
+---
+<div class="container py-4 creator-page">
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ '/' | relative_url }}">Home</a></li>
+            <li class="breadcrumb-item"><a href="{{ '/creators.html' | relative_url }}">Creators</a></li>
+            <li id="bc-creator" class="breadcrumb-item active" aria-current="page"></li>
+        </ol>
+    </nav>
+    <div id="creator-page-body"></div>
+</div>
+{% include js/creators-data.html %}
+<script>
+(function() {
+    var params = new URLSearchParams(window.location.search);
+    var key = (params.get("name") || "").trim().toLowerCase();
+    var all = cbAllCreators();
+    var found = all[key];
+    var info = cbCreators[key] || {};
+    var body = document.getElementById("creator-page-body");
+    if (!found && !cbCreators[key]) {
+        document.getElementById("bc-creator").textContent = "Not found";
+        body.innerHTML = '<h1 class="item-title">Creator not found</h1><p>No one by that name is credited in the collection. <a href="{{ '/creators.html' | relative_url }}">See all creators</a>.</p>';
+        return;
+    }
+    var name = info.name || found.name;
+    var display = cbDisplayName(name);
+    document.getElementById("bc-creator").textContent = display;
+    document.title = display + " | {{ site.title | escape }}";
+    var items = found ? found.items : [];
+    items.sort(function(a, b) { return String(a.item.date).localeCompare(String(b.item.date)); });
+
+    var html = '<header class="creator-header' + (info.photo ? ' has-photo' : '') + '">';
+    if (info.photo) {
+        html += '<figure class="creator-photo"><img src="' + cbEsc(info.photo) + '" alt="Portrait of ' + cbEsc(display) + '">' +
+            (info.photo_credit ? '<figcaption>' + cbEsc(info.photo_credit) + '</figcaption>' : '') + '</figure>';
+    }
+    html += '<div class="creator-heading"><p class="eyebrow mb-2">Creator' + (items.length ? ' <span class="item-id">' + items.length + (items.length == 1 ? ' item' : ' items') + ' in the collection</span>' : '') + '</p>';
+    html += '<h1 class="item-title">' + cbEsc(display) + '</h1>';
+    var sub = [info.dates, info.description].filter(function(v){ return v; });
+    if (sub.length) { html += '<p class="item-byline">' + sub.map(cbEsc).join('<span class="byline-sep" aria-hidden="true">&middot;</span>') + '</p>'; }
+    if (info.bio) {
+        /* plain text: a blank line starts a new paragraph; text with <p> tags is used as is */
+        html += '<div class="creator-bio">' + (/<p[\s>]/i.test(info.bio) ? info.bio : info.bio.split(/\n\s*\n/).map(function(p){ return '<p>' + p + '</p>'; }).join("")) + '</div>';
+    }
+    var links = [];
+    if (info.website) { links.push('<a href="' + cbEsc(info.website) + '" target="_blank" rel="noopener">Website <span aria-hidden="true">&#8599;</span></a>'); }
+    if (info.wikipedia) { links.push('<a href="' + cbEsc(info.wikipedia) + '" target="_blank" rel="noopener">Wikipedia <span aria-hidden="true">&#8599;</span></a>'); }
+    if (info.wikidata) { links.push('<a href="' + cbEsc(info.wikidata) + '" target="_blank" rel="noopener">Wikidata <span aria-hidden="true">&#8599;</span></a>'); }
+    if (links.length) { html += '<ul class="creator-links list-unstyled">' + links.map(function(l){ return '<li>' + l + '</li>'; }).join("") + '</ul>'; }
+    html += '</div></header>';
+
+    if (items.length) {
+        html += '<section class="home-section" aria-labelledby="creator-items-heading"><div class="section-head"><h2 id="creator-items-heading" class="section-title">In the collection</h2>' +
+            '<a class="section-link" href="{{ '/browse.html' | relative_url }}#' + encodeURIComponent('creator:' + name) + '">View in Browse <span aria-hidden="true">&rarr;</span></a></div><ol class="cover-grid list-unstyled">';
+        items.forEach(function(e) {
+            var it = e.item;
+            html += '<li class="cover-card"><a class="cover-link" href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+                '<span class="cover">' + (it.img ? '<img src="' + cbEsc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
+                '<span class="cover-title">' + cbEsc(it.title.replace(/\.\s*$/, "")) + '</span>' +
+                '<span class="cover-meta">' + [e.role ? cbEsc(e.role) : "", cbEsc(it.date)].filter(function(v){ return v; }).join(" &middot; ") + '</span></a></li>';
+        });
+        html += '</ol></section>';
+    }
+    body.innerHTML = html;
+})();
+</script>

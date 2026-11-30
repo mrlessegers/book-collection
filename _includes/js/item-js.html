@@ -50,8 +50,10 @@ function displayItem(record, prev_id, next_id, compound_object) {
     if (record.creator) {
         byline.push(record.creator.split(";").filter(function(n){ return n.trim() != ""; }).map(function(n) {
             n = n.trim();
-            var ed = /\(ed\.\)/.test(n) ? ' <span class="text-muted">(ed.)</span>' : '';
-            var plain = n.replace(/\(ed\.\)/, "").trim();
+            /* roles in brackets after the name: (ed.), (trans.), (ed., trans.), (Foreword) ... */
+            var roleMatch = n.match(/\(([^)]*)\)/);
+            var ed = roleMatch ? ' <span class="text-muted">(' + roleMatch[1] + ')</span>' : '';
+            var plain = n.replace(/\s*\([^)]*\)/, "").trim();
             var parts = plain.split(",");
             var display = plain;
             if (parts.length == 2) {
@@ -60,7 +62,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
                 if (sm) { suffix = " " + sm[1]; given = given.slice(0, sm.index); }
                 display = given + " " + parts[0].trim() + suffix;
             }
-            return '<a href="{{ '/browse.html' | relative_url }}#' + encodeURIComponent('creator:' + n) + '">' + display + '</a>' + ed;
+            return '<a href="{{ '/creator.html' | relative_url }}?name=' + encodeURIComponent(plain) + '">' + display + '</a>' + ed;
         }).join(", "));
     }
     var imprint = [record.publisher, record.date].filter(function(v){ return v; }).join(", ");
@@ -139,6 +141,13 @@ function displayItem(record, prev_id, next_id, compound_object) {
                         return '<a href="' + browseHref(path.join(" - ")) + '">' + level.trim() + '</a>';
                     }).join(' <span class="loc-sep" aria-hidden="true">&rsaquo;</span> ');
                 }).join("<br>");
+            } else if ({{ f.field | jsonify }} == "creator") {
+                /* authors link to their creator page */
+                value = terms.map(function(t){
+                    var plainName = t.replace(/\s*\([^)]*\)/, "").trim();
+                    if (/^various/i.test(plainName)) { return t; }
+                    return '<a href="{{ '/creator.html' | relative_url }}?name=' + encodeURIComponent(plainName) + '">' + t + '</a>';
+                }).join("; ");
             } else if ({{ f.field | jsonify }} == "previous_owner") {
                 /* chain of owners, oldest first: "Teddy Co; Adrian M." */
                 value = terms.map(function(t){ return '<a href="' + browseHref(t) + '">' + t + '</a>'; }).join(' <span class="owner-sep" aria-label="then">&rarr;</span> ');
