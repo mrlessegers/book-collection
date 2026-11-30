@@ -18,7 +18,7 @@ Each record describes one physical volume: its creators, imprint and ISBN, the s
 
 - **Browse** shows every volume as a cover card. Filter by any word (a title, an author, a publisher, a subject) or sort by title, author, year, reading priority or target year.
 - **Creators** lists every author, editor, translator and contributor. Each creator has a page with a short biography and every volume they are credited on.
-- **Subjects** lists the terms and authors in the collection. Select one to see every volume filed under it.
+- **Subjects** lists every subject in the catalog. Each subject has its own page with a short description and its volumes, which you can sort and filter within that subject.
 - **Timeline** arranges the volumes by year of publication.
 - On each item page, select any linked value (a subject, a shelf location, a condition, a reading status or priority) to find related volumes.
 

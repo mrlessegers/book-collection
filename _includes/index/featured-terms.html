@@ -52,6 +52,6 @@
     {% if include.title %}<{{ include.heading_level | default: 'h2' | strip }} class="section-title">{{ include.title }}</{{ include.heading_level | default: 'h2' | strip }}>{% endif %}
     <ul class="tag-list list-unstyled">
         {% for s in topTerms %}{% assign term = s | strip %}{% if term != "" %}
-        <li><a class="tag" href="{{ term | prepend: ':' | prepend: termsField | url_param_escape | prepend: '/browse.html#' | relative_url }}">{{ term }}</a></li>{% endif %}{% endfor %}
+        <li><a class="tag" href="{% if termsField == 'subject' %}{{ '/subject.html' | relative_url }}?name={{ term | url_param_escape }}{% else %}{{ term | prepend: ':' | prepend: termsField | url_param_escape | prepend: '/browse.html#' | relative_url }}{% endif %}">{{ term }}</a></li>{% endif %}{% endfor %}
     </ul>
 </div>

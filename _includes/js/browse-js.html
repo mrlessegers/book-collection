@@ -93,7 +93,7 @@ function makeCard(obj) {
         var btns = obj[{{ f.field | jsonify }}].split(";");
         for (var i = 0, len = btns.length; i < len; i++) {
             if(btns[i].trim() != "") {
-                tags += '<li><a class="tag tag-sm" href="{{ page.url | relative_url }}#' + encodeURIComponent({{ f.field | append: ':' | jsonify }} + btns[i].trim()) + '">' + escHtml(btns[i].trim()) + '</a></li>';
+                tags += '<li><a class="tag tag-sm" href="' + ({{ f.field | jsonify }} == "subject" ? '{{ '/subject.html' | relative_url }}?name=' + encodeURIComponent(btns[i].trim()) : '{{ page.url | relative_url }}#' + encodeURIComponent({{ f.field | append: ':' | jsonify }} + btns[i].trim())) + '">' + escHtml(btns[i].trim()) + '</a></li>';
             }
         }
     {% elsif f.field == 'creator' %}

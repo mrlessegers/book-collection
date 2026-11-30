@@ -1059,3 +1059,42 @@ table .timeline-thumb { max-height: 160px; }
 .creator-has-bio { color: var(--accent); font-size: 0.9em; }
 .book-card-byline a { color: var(--ink-soft); }
 .book-card-byline a:hover { color: var(--accent); }
+
+/* ---------- subject pages (descriptions from _data/subjects.csv) ---------- */
+
+.subject-header { max-width: 46rem; margin-bottom: 1.5rem; }
+.subject-description {
+    font-size: 1.12rem;
+    line-height: 1.65;
+    margin-top: 1rem;
+}
+.subject-description p { margin-bottom: 0.9rem; }
+.subject-browse-link { margin: 0.75rem 0 0; }
+.subject-sort {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+.subject-sort .form-select {
+    width: auto;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    letter-spacing: 0;
+    text-transform: none;
+    background-color: var(--card);
+    border-color: var(--rule-strong);
+}
+.subject-toolbar { margin-bottom: 2rem; }
+.subject-page .cover-card .status { margin-top: 0.5rem; }
+.subject-empty {
+    grid-column: 1 / -1;
+    padding: 2rem 0;
+    color: var(--ink-soft);
+}
+@media (min-width: 1200px) { .subject-page .cover-grid { grid-template-columns: repeat(5, 1fr); } }

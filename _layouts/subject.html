@@ -1,0 +1,131 @@
+---
+# Subject page: loads one subject by ?name= (as written in the subject field, e.g. subject.html?name=Film%20Studies)
+# Descriptions come from _data/subjects.csv (columns: name, description)
+layout: default
+---
+{%- assign subject-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' | where_exp: 'item','item.subject' -%}
+<div class="container py-4 subject-page">
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ '/' | relative_url }}">Home</a></li>
+            <li class="breadcrumb-item"><a href="{{ '/subjects.html' | relative_url }}">Subjects</a></li>
+            <li id="bc-subject" class="breadcrumb-item active" aria-current="page"></li>
+        </ol>
+    </nav>
+    <header id="subject-header" class="subject-header"></header>
+    <div id="subject-tools" class="browse-toolbar subject-toolbar d-none">
+        <form role="search" class="browse-search" onsubmit="return false;">
+            <label for="subjectFilter" class="visually-hidden">Filter within this subject</label>
+            <div class="input-group">
+                <input type="search" class="form-control" id="subjectFilter" placeholder="Filter within this subject: title, author, publisher, year&hellip;">
+                <button class="btn btn-outline-secondary" type="button" id="subjectReset">Reset</button>
+            </div>
+        </form>
+        <div class="browse-meta">
+            <p class="browse-count mb-0" id="subjectCount" aria-live="polite"></p>
+            <label class="subject-sort">
+                <span>Sort</span>
+                <select id="subjectSort" class="form-select form-select-sm">
+                    <option value="title">Title</option>
+                    <option value="author">Author</option>
+                    <option value="year-asc">Year (oldest first)</option>
+                    <option value="year-desc">Year (newest first)</option>
+                    <option value="status">Reading status</option>
+                    <option value="priority">Reading priority</option>
+                </select>
+            </label>
+        </div>
+    </div>
+    <ol id="subject-items" class="cover-grid list-unstyled"></ol>
+</div>
+<script>
+(function() {
+    var subjects = {};
+    {% for s in site.data.subjects %}{% if s.name %}subjects[{{ s.name | strip | downcase | jsonify }}] = { name: {{ s.name | strip | jsonify }}, description: {{ s.description | default: "" | jsonify }} };
+    {% endif %}{% endfor %}
+    var all = [ {% for i in subject-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | jsonify }}, "subject": {{ i.subject | jsonify }}, "status": {{ i.reading_status | default: "" | jsonify }}, "priority": {{ i.reading_priority | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    /* "Last, First (ed.); Last, First" -> "First Last, First Last" */
+    function names(value) {
+        return value.split(";").map(function(n) {
+            n = n.replace(/\s*\([^)]*\)/, "").trim();
+            var parts = n.split(",");
+            if (parts.length != 2) { return n; }
+            var given = parts[1].trim(), suffix = "";
+            var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+            if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+            return given + " " + parts[0].trim() + suffix;
+        }).filter(function(n){ return n != ""; }).join(", ");
+    }
+
+    var key = (new URLSearchParams(window.location.search).get("name") || "").trim().toLowerCase();
+    var items = all.filter(function(it) {
+        return it.subject.split(";").some(function(t){ return t.trim().toLowerCase() == key; });
+    });
+    var info = subjects[key];
+    var header = document.getElementById("subject-header");
+    if (!items.length && !info) {
+        document.getElementById("bc-subject").textContent = "Not found";
+        header.innerHTML = '<h1 class="item-title">Subject not found</h1><p>No volumes are filed under that subject. <a href="{{ '/subjects.html' | relative_url }}">See all subjects</a>.</p>';
+        return;
+    }
+    /* display name: from subjects.csv, otherwise as written in the records */
+    var name = info ? info.name : items[0].subject.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t.toLowerCase() == key; })[0];
+    document.getElementById("bc-subject").textContent = name;
+    document.title = name + " | {{ site.title | escape }}";
+    var h = '<p class="eyebrow mb-2">Subject <span class="item-id">' + items.length + (items.length == 1 ? ' volume' : ' volumes') + '</span></p>';
+    h += '<h1 class="item-title">' + esc(name) + '</h1>';
+    if (info && info.description) {
+        /* plain text: a blank line starts a new paragraph; text with <p> tags is used as is */
+        h += '<div class="subject-description">' + (/<p[\s>]/i.test(info.description) ? info.description : info.description.split(/\n\s*\n/).map(function(p){ return '<p>' + p + '</p>'; }).join("")) + '</div>';
+    }
+    h += '<p class="subject-browse-link"><a class="section-link" href="{{ '/browse.html' | relative_url }}#' + encodeURIComponent('subject:' + name) + '">Open in Browse <span aria-hidden="true">&rarr;</span></a></p>';
+    header.innerHTML = h;
+    if (!items.length) { return; }
+    document.getElementById("subject-tools").classList.remove("d-none");
+
+    var filterBox = document.getElementById("subjectFilter");
+    var sortSelect = document.getElementById("subjectSort");
+    var grid = document.getElementById("subject-items");
+    var count = document.getElementById("subjectCount");
+    var priorityRank = { "urgent": 1, "high": 2, "medium": 3, "low": 4 };
+    var statusRank = { "currently reading": 1, "to read": 2, "done": 3, "reference": 4, "did not finished (dnf)": 5 };
+    function cmpText(a, b) { return a.localeCompare(b, undefined, { sensitivity: "base" }); }
+    function year(it) { var m = String(it.date).match(/\d{4}/); return m ? parseInt(m[0], 10) : null; }
+    var sorters = {
+        "title": function(a, b) { return cmpText(a.title, b.title); },
+        "author": function(a, b) { return cmpText(a.creator || "￿", b.creator || "￿") || cmpText(a.title, b.title); },
+        "year-asc": function(a, b) { return (year(a) || 9999) - (year(b) || 9999) || cmpText(a.title, b.title); },
+        "year-desc": function(a, b) { return (year(b) || 0) - (year(a) || 0) || cmpText(a.title, b.title); },
+        "status": function(a, b) { return (statusRank[a.status.toLowerCase()] || 9) - (statusRank[b.status.toLowerCase()] || 9) || cmpText(a.title, b.title); },
+        "priority": function(a, b) { return (priorityRank[a.priority.toLowerCase()] || 9) - (priorityRank[b.priority.toLowerCase()] || 9) || cmpText(a.title, b.title); }
+    };
+    function render() {
+        var q = filterBox.value.trim().toLowerCase();
+        var shown = items.filter(function(it) {
+            if (q == "") { return true; }
+            return [it.title, it.creator, names(it.creator), it.publisher, it.date, it.status, it.priority].join(" ").toLowerCase().indexOf(q) != -1;
+        }).sort(sorters[sortSelect.value] || sorters.title);
+        count.innerHTML = shown.length == items.length ? "<strong>" + items.length + "</strong> volumes" : "<strong>" + shown.length + "</strong> of " + items.length + " volumes";
+        if (!shown.length) {
+            grid.innerHTML = '<li class="subject-empty">Nothing in ' + esc(name) + ' matches &ldquo;' + esc(filterBox.value) + '&rdquo;.</li>';
+            return;
+        }
+        grid.innerHTML = shown.map(function(it) {
+            var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
+            var badge = sortSelect.value == "priority" && it.priority ? it.priority : (sortSelect.value == "status" && it.status ? it.status : "");
+            return '<li class="cover-card"><a class="cover-link" href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+                '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
+                '<span class="cover-title">' + esc(it.title.replace(/\.\s*$/, "")) + '</span>' +
+                '<span class="cover-meta">' + meta + '</span>' +
+                (badge ? '<span class="status status-' + badge.toLowerCase().replace(/[^a-z0-9]+/g, "-") + '">' + esc(badge) + '</span>' : '') +
+                '</a></li>';
+        }).join("");
+    }
+    filterBox.addEventListener("input", render);
+    sortSelect.addEventListener("change", render);
+    document.getElementById("subjectReset").addEventListener("click", function() { filterBox.value = ""; render(); filterBox.focus(); });
+    render();
+})();
+</script>
