@@ -1,0 +1,46 @@
+---
+# Subjects index: one photo panel per subject, linking to its subject page.
+# Photos and descriptions come from _data/subjects.csv (columns: name, description, image, image_credit);
+# put image files in objects/subjects/ and write just the filename in the "image" column.
+layout: default
+---
+{%- assign subject-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' | where_exp: 'item','item.subject' -%}
+<div class="container py-4">
+    {{ content }}
+    <ul id="subject-panels" class="subject-panels list-unstyled"></ul>
+</div>
+<script>
+(function() {
+    var info = {};
+    {% for s in site.data.subjects %}{% if s.name %}info[{{ s.name | strip | downcase | jsonify }}] = { name: {{ s.name | strip | jsonify }}, image: {% if s.image %}{% if s.image contains '/' %}{{ s.image | strip | jsonify }}{% else %}{{ '/objects/subjects/' | relative_url | append: s.image | strip | jsonify }}{% endif %}{% else %}""{% endif %}, credit: {{ s.image_credit | default: "" | jsonify }} };
+    {% endif %}{% endfor %}
+    var subjectValues = [ {% for i in subject-items %}{{ i.subject | jsonify }}{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    /* count volumes per subject (case-insensitive), keeping the spelling from subjects.csv or the first record */
+    var subjects = {};
+    subjectValues.forEach(function(v) {
+        v.split(";").forEach(function(t) {
+            t = t.trim();
+            if (t == "") { return; }
+            var k = t.toLowerCase();
+            if (!subjects[k]) { subjects[k] = { key: k, name: info[k] ? info[k].name : t, count: 0 }; }
+            subjects[k].count++;
+        });
+    });
+    var list = Object.keys(subjects).map(function(k){ return subjects[k]; });
+    list.sort(function(a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+
+    document.getElementById("subject-panels").innerHTML = list.map(function(s) {
+        var img = info[s.key] ? info[s.key].image : "";
+        var credit = info[s.key] ? info[s.key].credit : "";
+        return '<li><a class="subject-panel' + (img ? '' : ' no-image') + '" href="{{ '/subject.html' | relative_url }}?name=' + encodeURIComponent(s.name) + '">' +
+            (img ? '<img class="subject-panel-img" src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="subject-panel-initial" aria-hidden="true">' + esc(s.name.charAt(0)) + '</span>') +
+            '<span class="subject-panel-shade" aria-hidden="true"></span>' +
+            '<span class="subject-panel-text"><span class="subject-panel-name">' + esc(s.name) + '</span>' +
+            '<span class="subject-panel-count">' + s.count + (s.count == 1 ? ' volume' : ' volumes') + ' <span aria-hidden="true">&rarr;</span></span></span>' +
+            (credit ? '<span class="subject-panel-credit">' + esc(credit) + '</span>' : '') +
+            '</a></li>';
+    }).join("");
+})();
+</script>
