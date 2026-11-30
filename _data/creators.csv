@@ -1,6 +1,8 @@
-name,dates,description,bio,photo,photo_credit,website,wikipedia,wikidata
+name,photo,dates,description,bio,photo_credit,website,wikipedia,wikidata
 "Adams, Leith",,,,,,,,
-"Adorno, Theodor",,,,,,,,
+"Adorno, Theodor",adorno.jpg,1903-1969,philosopher,"Theodor W. Adorno (1903–1969) was a German philosopher, cultural theorist, and leading member of the Frankfurt School who is renowned for his critiques of fascism, the culture industry, and positivism. 
+
+A classically trained musician and composer, he also authored seminal works such as Dialectic of Enlightenment and Negative Dialectics, significantly influencing critical theory and the European New Left.",Deutschlandfunk Kultur,https://www.ifs.uni-frankfurt.de/adorno-archive.html,https://en.wikipedia.org/wiki/Theodor_W._Adorno,https://www.wikidata.org/wiki/Q152388
 "Arendt, Hannah",,,,,,,,
 "Bataille, Georges",,,,,,,,
 "Benjamin, Walter",,,,,,,,
