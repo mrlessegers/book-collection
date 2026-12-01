@@ -1,0 +1,346 @@
+---
+# Reading piles page: two piles, switched with the tabs at the top.
+#   To read  - reading_status "To read" or "Currently reading"
+#   Read     - reading_status "Done" or "Did not finished (DNF)"
+#   Reference - reading_status "Reference"
+# Each pile has its own sidebar: search, sort/group, and filters by subject (themes) and reading metadata.
+# The Read pile flags volumes that still need a review (empty "review") or a rating (empty "rating").
+layout: default
+---
+{%- assign pile-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
+<div class="container py-4 toread-page">
+    {{ content }}
+    <div class="tr-tabs" role="tablist" aria-label="Reading piles">
+        <button type="button" role="tab" class="tr-tab" id="tab-toread" data-pile="toread" aria-controls="tr-panel">To read <span class="tr-tab-n" id="n-toread"></span></button>
+        <button type="button" role="tab" class="tr-tab" id="tab-read" data-pile="read" aria-controls="tr-panel">Read <span class="tr-tab-n" id="n-read"></span></button>
+        <button type="button" role="tab" class="tr-tab" id="tab-reference" data-pile="reference" aria-controls="tr-panel">Reference <span class="tr-tab-n" id="n-reference"></span></button>
+    </div>
+    <div id="tr-panel" role="tabpanel">
+        <ul id="tr-stats" class="tr-stats list-unstyled"></ul>
+        <div class="tl-layout">
+            <aside class="tl-sidebar" aria-label="Sort and filter the pile">
+                <details class="tl-filters" open>
+                    <summary class="tl-filters-toggle">Sort and filter <span id="tr-active-count" class="tl-active-count"></span></summary>
+                    <div class="tl-panel">
+                        <label class="tl-label" for="tr-search">Search the pile</label>
+                        <input type="search" id="tr-search" class="form-control form-control-sm tr-search" placeholder="Title, author, publisher&hellip;">
+                        <label class="tl-label" for="tr-sort">Sort and group by</label>
+                        <select id="tr-sort" class="form-select form-select-sm"></select>
+                        <div id="tr-groups"></div>
+                        <button type="button" id="tr-reset" class="btn btn-outline-secondary btn-sm w-100 mt-3">Clear all filters</button>
+                    </div>
+                </details>
+            </aside>
+            <section class="tl-main" aria-live="polite">
+                <div class="tl-summary">
+                    <p id="tr-count" class="browse-count mb-0"></p>
+                    <ul id="tr-chips" class="tl-chips list-unstyled"></ul>
+                </div>
+                <ol id="tr-grid" class="tl-grid tr-grid list-unstyled"></ol>
+            </section>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    var PRIORITIES = ["Urgent", "High", "Medium", "Low"];
+    var THIS_YEAR = new Date().getFullYear();
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var all = [ {% for i in pile-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "priority": {{ i.reading_priority | default: "" | strip | jsonify }}, "target": {{ i.target_year | default: "" | strip | jsonify }}, "acquired": {{ i.date_acquisition | default: "" | strip | jsonify }}, "read": {{ i.date_read | default: "" | strip | jsonify }}, "rating": {{ i.rating | default: "" | strip | jsonify }}, "reviewed": {{ i.review | strip | size | at_least: 0 }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function slug(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
+    function names(value) {
+        return value.split(";").map(function(n) {
+            n = n.replace(/\s*\([^)]*\)/, "").trim();
+            var parts = n.split(",");
+            if (parts.length != 2) { return n; }
+            var given = parts[1].trim(), suffix = "";
+            var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+            if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+            return given + " " + parts[0].trim() + suffix;
+        }).filter(function(n){ return n != ""; }).join(", ");
+    }
+    /* date -> { sort, year, label }; "2010s" counts as the start of the decade */
+    function parseDate(v) {
+        var m;
+        if ((m = v.match(/^(\d{4})s$/))) { return { sort: +m[1] * 10000, year: m[1] + "s", label: m[1] + "s" }; }
+        if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) { return { sort: +m[3] * 10000 + +m[1] * 100 + +m[2], year: m[3], label: MONTHS[+m[1] - 1] + " " + (+m[2]) + ", " + m[3] }; }
+        if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { return { sort: +m[1] * 10000 + +m[2] * 100 + +m[3], year: m[1], label: MONTHS[+m[2] - 1] + " " + (+m[3]) + ", " + m[1] }; }
+        if ((m = v.match(/(\d{4})/))) { return { sort: +m[1] * 10000, year: m[1], label: m[1] }; }
+        return null;
+    }
+    function titleCase(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+    var cmpText = function(a, b){ return a.localeCompare(b, undefined, { sensitivity: "base" }); };
+
+    /* derived values shared by both piles */
+    all.forEach(function(it) {
+        it.statusKey = it.status.toLowerCase();
+        it.statusLabel = it.statusKey == "did not finished (dnf)" ? "Did not finished (DNF)" : titleCase(it.statusKey);
+        it.subjects = it.subject.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; });
+        it.prio = PRIORITIES.filter(function(p){ return p.toLowerCase() == it.priority.toLowerCase(); })[0] || "";
+        it.targetYear = /^\d{4}$/.test(it.target) ? +it.target : null;
+        it.overdue = it.targetYear !== null && it.targetYear < THIS_YEAR;
+        it.acq = parseDate(it.acquired);
+        it.readDate = parseDate(it.read);
+        it.stars = /^[1-5]$/.test(it.rating) ? +it.rating : 0;
+        it.hasReview = it.reviewed > 0;
+    });
+    var prioRank = function(it){ var i = PRIORITIES.indexOf(it.prio); return i == -1 ? 9 : i; };
+    var common = {
+        subject: { label: "Subjects (themes)", values: function(it){ return it.subjects.length ? it.subjects : ["No subject"]; } },
+        collection: { label: "Collection", collapsed: true, values: function(it){ return [it.collection || "No collection"]; } },
+        acquired: { label: "Acquired", collapsed: true, values: function(it){ return [it.acq ? it.acq.year : "No acquisition date"]; } }
+    };
+
+    /* ---------- the two piles ---------- */
+    var PILES = {
+        toread: {
+            noun: "volumes to read",
+            includes: function(it){ return it.statusKey == "to read" || it.statusKey == "currently reading"; },
+            stats: function(p) { return [
+                [p.length, "in the pile", ""],
+                [p.filter(function(i){ return i.statusKey == "currently reading"; }).length, "currently reading", "status:Currently reading"],
+                [p.filter(function(i){ return i.prio == "Urgent"; }).length, "urgent", "priority:Urgent", "is-urgent"],
+                [p.filter(function(i){ return i.overdue; }).length, "overdue", "target:Overdue"],
+                [p.filter(function(i){ return !i.prio; }).length, "not yet prioritized", "priority:No priority"]
+            ]; },
+            groups: [
+                ["status", { label: "Reading status", order: ["Currently reading", "To read"], values: function(it){ return [it.statusLabel]; } }],
+                ["priority", { label: "Reading priority", order: PRIORITIES.concat(["No priority"]), badge: true, values: function(it){ return [it.prio || "No priority"]; } }],
+                ["target", { label: "Target year", values: function(it){ return it.targetYear === null ? ["No target year"] : (it.overdue ? ["Overdue", String(it.targetYear)] : [String(it.targetYear)]); } }],
+                ["subject", common.subject], ["collection", common.collection], ["acquired", common.acquired]
+            ],
+            sorts: [
+                ["priority", "Reading priority", function(a, b){ return prioRank(a) - prioRank(b) || (a.targetYear || 9999) - (b.targetYear || 9999) || cmpText(a.title, b.title); }, function(it){ return it.prio || "No priority"; }],
+                ["target", "Target year", function(a, b){ return (a.targetYear || 9999) - (b.targetYear || 9999) || prioRank(a) - prioRank(b) || cmpText(a.title, b.title); }, function(it){ return it.targetYear === null ? "No target year" : (it.overdue ? "Overdue · " : "") + it.targetYear; }],
+                ["subject", "Subject", bySubject, function(it){ return it.subjects[0] || "No subject"; }],
+                ["waiting", "Waiting longest (acquired)", function(a, b){ return (a.acq ? a.acq.sort : 99999999) - (b.acq ? b.acq.sort : 99999999) || cmpText(a.title, b.title); }, null],
+                ["recent", "Recently acquired", function(a, b){ return (b.acq ? b.acq.sort : 0) - (a.acq ? a.acq.sort : 0) || cmpText(a.title, b.title); }, null],
+                ["title", "Title", byTitle, null], ["author", "Author", byAuthor, null], ["published", "Year published", byPublished, null]
+            ],
+            badges: function(it) {
+                var b = "";
+                if (it.statusKey == "currently reading") { b += '<span class="status status-currently-reading">Reading now</span>'; }
+                if (it.prio) { b += '<span class="status status-' + slug(it.prio) + '">' + esc(it.prio) + '</span>'; }
+                if (it.targetYear !== null) { b += '<span class="tr-target' + (it.overdue ? ' is-overdue' : '') + '">' + (it.overdue ? 'Overdue · ' : 'By ') + it.targetYear + '</span>'; }
+                return b;
+            }
+        },
+        read: {
+            noun: "volumes read",
+            includes: function(it){ return it.statusKey == "done" || it.statusKey == "did not finished (dnf)"; },
+            stats: function(p) {
+                var rated = p.filter(function(i){ return i.stars; });
+                var avg = rated.length ? (rated.reduce(function(s, i){ return s + i.stars; }, 0) / rated.length).toFixed(1) : "–";
+                return [
+                    [p.length, "read", ""],
+                    [p.filter(function(i){ return !i.hasReview; }).length, "need a review", "review:Needs review", "is-urgent"],
+                    [p.filter(function(i){ return !i.stars; }).length, "need a rating", "rating:Not rated"],
+                    [avg, "average rating", ""],
+                    [p.filter(function(i){ return i.readDate && i.readDate.year == String(THIS_YEAR); }).length, "read in " + THIS_YEAR, "readyear:" + THIS_YEAR]
+                ];
+            },
+            groups: [
+                ["review", { label: "Review", order: ["Needs review", "Reviewed"], values: function(it){ return [it.hasReview ? "Reviewed" : "Needs review"]; } }],
+                ["rating", { label: "Rating", order: ["5 stars", "4 stars", "3 stars", "2 stars", "1 star", "Not rated"], values: function(it){ return [it.stars ? it.stars + (it.stars == 1 ? " star" : " stars") : "Not rated"]; } }],
+                ["readyear", { label: "Year read", values: function(it){ return [it.readDate ? it.readDate.year : "No read date"]; } }],
+                ["status", { label: "Reading status", order: ["Done", "Did not finished (DNF)"], values: function(it){ return [it.statusLabel]; } }],
+                ["subject", common.subject], ["collection", common.collection], ["acquired", common.acquired]
+            ],
+            sorts: [
+                ["review", "Needs review first", function(a, b){ return (a.hasReview - b.hasReview) || (b.readDate ? b.readDate.sort : 0) - (a.readDate ? a.readDate.sort : 0) || cmpText(a.title, b.title); }, function(it){ return it.hasReview ? "Reviewed" : "Needs review"; }],
+                ["recentread", "Recently read", function(a, b){ return (b.readDate ? b.readDate.sort : 0) - (a.readDate ? a.readDate.sort : 0) || cmpText(a.title, b.title); }, function(it){ return it.readDate ? it.readDate.year : "No read date"; }],
+                ["oldread", "Read longest ago", function(a, b){ return (a.readDate ? a.readDate.sort : 99999999) - (b.readDate ? b.readDate.sort : 99999999) || cmpText(a.title, b.title); }, function(it){ return it.readDate ? it.readDate.year : "No read date"; }],
+                ["rating", "Rating (highest first)", function(a, b){ return b.stars - a.stars || cmpText(a.title, b.title); }, function(it){ return it.stars ? "★".repeat(it.stars) : "Not rated"; }],
+                ["subject", "Subject", bySubject, function(it){ return it.subjects[0] || "No subject"; }],
+                ["title", "Title", byTitle, null], ["author", "Author", byAuthor, null], ["published", "Year published", byPublished, null]
+            ],
+            badges: function(it) {
+                var b = "";
+                if (it.statusKey == "did not finished (dnf)") { b += '<span class="status status-did-not-finished-dnf-">DNF</span>'; }
+                b += it.stars ? '<span class="tr-stars" aria-label="' + it.stars + ' out of 5">' + "★".repeat(it.stars) + '<span class="tr-stars-off">' + "★".repeat(5 - it.stars) + '</span></span>' : '<span class="tr-flag">No rating</span>';
+                if (!it.hasReview) { b += '<span class="tr-flag is-review">Needs review</span>'; }
+                if (it.readDate) { b += '<span class="tr-target">Read ' + esc(it.readDate.label) + '</span>'; }
+                return b;
+            }
+        }
+    };
+    /* the Reference pile is added after the read pile */
+    PILES.reference = {
+        noun: "reference volumes",
+        includes: function(it){ return it.statusKey == "reference"; },
+        stats: function(p) {
+            var count = function(fn){ var seen = {}; p.forEach(function(i){ fn(i).forEach(function(v){ seen[v] = 1; }); }); return Object.keys(seen).length; };
+            var colls = {}; p.forEach(function(i){ if (i.collection) { colls[i.collection] = (colls[i.collection] || 0) + 1; } });
+            var out = [[p.length, "reference volumes", ""], [count(function(i){ return i.subjects; }), "subjects covered", ""], [count(function(i){ return i.shelf ? [i.shelf] : []; }), "shelf locations", ""]];
+            Object.keys(colls).sort().forEach(function(c){ out.push([colls[c], c.replace(/ Collection$/, ""), "collection:" + c]); });
+            return out.slice(0, 5);
+        },
+        groups: [
+            ["subject", common.subject],
+            ["shelf", { label: "Shelf location", values: function(it){ return [it.shelf || "No shelf location"]; } }],
+            ["collection", { label: "Collection", values: common.collection.values }],
+            ["acquired", common.acquired]
+        ],
+        sorts: [
+            ["subject", "Subject", bySubject, function(it){ return it.subjects[0] || "No subject"; }],
+            ["shelf", "Shelf location", function(a, b){ return cmpText(a.shelf || "\uffff", b.shelf || "\uffff") || cmpText(a.title, b.title); }, function(it){ return it.shelf || "No shelf location"; }],
+            ["title", "Title", byTitle, null], ["author", "Author", byAuthor, null], ["published", "Year published", byPublished, null],
+            ["recent", "Recently acquired", function(a, b){ return (b.acq ? b.acq.sort : 0) - (a.acq ? a.acq.sort : 0) || cmpText(a.title, b.title); }, null]
+        ],
+        /* shelf location as a compact line: "Sikatuna - Ref Shelf - Level 1" -> "Sikatuna › Ref Shelf › Level 1" */
+        badges: function(it) { return it.shelf ? '<span class="tr-shelf">' + it.shelf.split(" - ").map(esc).join(' <span aria-hidden="true">&rsaquo;</span> ') + '</span>' : ''; }
+    };
+    function bySubject(a, b){ return cmpText(a.subjects[0] || "￿", b.subjects[0] || "￿") || prioRank(a) - prioRank(b) || cmpText(a.title, b.title); }
+    function byTitle(a, b){ return cmpText(a.title, b.title); }
+    function byAuthor(a, b){ return cmpText(a.creator || "￿", b.creator || "￿") || cmpText(a.title, b.title); }
+    function byPublished(a, b){ return (parseInt(a.date, 10) || 9999) - (parseInt(b.date, 10) || 9999) || cmpText(a.title, b.title); }
+
+    Object.keys(PILES).forEach(function(k) {
+        var P = PILES[k];
+        P.items = all.filter(P.includes);
+        P.items.forEach(function(it) { it.f = it.f || {}; P.groups.forEach(function(g){ it.f[g[0]] = g[1].values(it); }); });
+        P.sel = {}; P.groups.forEach(function(g){ P.sel[g[0]] = []; });
+        P.sort = P.sorts[0][0]; P.q = "";
+        document.getElementById("n-" + k).textContent = P.items.length;
+    });
+
+    var pile = "toread", P = PILES[pile];
+
+    function orderValues(g, values) {
+        if (g.order) { return g.order.filter(function(v){ return values.indexOf(v) != -1; }).concat(values.filter(function(v){ return g.order.indexOf(v) == -1; })); }
+        return values.sort(function(a, b) {
+            if (a == "Overdue") { return -1; } if (b == "Overdue") { return 1; }
+            var na = /^No /.test(a), nb = /^No /.test(b);
+            if (na != nb) { return na ? 1 : -1; }
+            return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+        });
+    }
+
+    /* build the stats, sort menu and sidebar for the current pile */
+    function buildPile() {
+        document.querySelectorAll(".tr-tab").forEach(function(t) {
+            var on = t.dataset.pile == pile;
+            t.classList.toggle("is-active", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        document.getElementById("tr-stats").innerHTML = P.stats(P.items).map(function(s) {
+            return '<li class="tr-stat' + (s[3] ? ' ' + s[3] : '') + '"><button type="button" data-quick="' + esc(s[2]) + '"><span class="tr-stat-n">' + s[0] + '</span><span class="tr-stat-label">' + esc(s[1]) + '</span></button></li>';
+        }).join("");
+        document.querySelectorAll("#tr-stats button").forEach(function(b) {
+            b.addEventListener("click", function() {
+                clearAll();
+                var q = b.dataset.quick;
+                if (q) { var i = q.indexOf(":"); toggle(q.slice(0, i), q.slice(i + 1), true); } else { render(); }
+            });
+        });
+        var sortSel = document.getElementById("tr-sort");
+        sortSel.innerHTML = P.sorts.map(function(s){ return '<option value="' + s[0] + '">' + esc(s[1]) + '</option>'; }).join("");
+        sortSel.value = P.sort;
+        document.getElementById("tr-search").value = P.q;
+        document.getElementById("tr-groups").innerHTML = P.groups.map(function(gp) {
+            var key = gp[0], g = gp[1], counts = {};
+            P.items.forEach(function(it){ it.f[key].forEach(function(v){ counts[v] = (counts[v] || 0) + 1; }); });
+            var values = orderValues(g, Object.keys(counts));
+            return '<details class="tl-group"' + (g.collapsed ? '' : ' open') + '><summary>' + esc(g.label) + '</summary><ul class="list-unstyled tl-options">' + values.map(function(v) {
+                var label = g.badge && !/^No /.test(v) ? '<span class="status status-' + slug(v) + ' tr-mini">' + esc(v) + '</span>' : '<span' + (/^No |^Not rated|^Needs review/.test(v) ? ' class="tl-nodate"' : '') + '>' + esc(v) + '</span>';
+                return '<li><label><input type="checkbox" data-group="' + key + '" value="' + esc(v) + '"' + (P.sel[key].indexOf(v) != -1 ? ' checked' : '') + '>' + label + '<span class="tl-n">' + counts[v] + '</span></label></li>';
+            }).join("") + '</ul></details>';
+        }).join("");
+        document.querySelectorAll("#tr-groups input").forEach(function(cb) {
+            cb.addEventListener("change", function() { toggle(cb.dataset.group, cb.value, cb.checked); });
+        });
+        render();
+    }
+
+    function toggle(group, value, on) {
+        var list = P.sel[group], i = list.indexOf(value);
+        if (on && i == -1) { list.push(value); }
+        if (!on && i != -1) { list.splice(i, 1); }
+        var cb = document.querySelector('#tr-groups input[data-group="' + group + '"][value="' + CSS.escape(value) + '"]');
+        if (cb) { cb.checked = on; }
+        render();
+    }
+    function clearAll() {
+        Object.keys(P.sel).forEach(function(k){ P.sel[k] = []; });
+        document.querySelectorAll("#tr-groups input").forEach(function(cb){ cb.checked = false; });
+    }
+    function matches(it) {
+        var q = P.q.toLowerCase();
+        if (q && [it.title, it.creator, names(it.creator), it.publisher, it.subject, it.date].join(" ").toLowerCase().indexOf(q) == -1) { return false; }
+        return Object.keys(P.sel).every(function(k) {
+            var s = P.sel[k];
+            return !s.length || it.f[k].some(function(v){ return s.indexOf(v) != -1; });
+        });
+    }
+
+    function card(it) {
+        var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
+        var badges = P.badges(it);
+        return '<li class="tl-card tr-card"><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+            '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
+            '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
+            (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
+            (badges ? '<span class="tr-badges">' + badges + '</span>' : '') +
+            (it.subjects.length ? '<span class="tl-card-date">' + esc(it.subjects.join(" · ")) + '</span>' : '') +
+            '</span></a></li>';
+    }
+
+    function render() {
+        var sort = P.sorts.filter(function(s){ return s[0] == P.sort; })[0];
+        var shown = P.items.filter(matches).sort(sort[2]);
+        var html = "", last = null;
+        shown.forEach(function(it) {
+            if (sort[3]) {
+                var h = sort[3](it);
+                if (h != last) {
+                    var n = shown.filter(function(x){ return sort[3](x) == h; }).length;
+                    html += '<li class="tr-heading"><h2>' + esc(h) + ' <span class="tl-year-count">' + n + '</span></h2></li>';
+                    last = h;
+                }
+            }
+            html += card(it);
+        });
+        document.getElementById("tr-grid").innerHTML = html || '<li class="tl-none">Nothing in this pile matches these filters.</li>';
+        document.getElementById("tr-count").innerHTML = shown.length == P.items.length ? "<strong>" + P.items.length + "</strong> " + P.noun : "<strong>" + shown.length + "</strong> of " + P.items.length + " " + P.noun;
+
+        var chips = [];
+        P.groups.forEach(function(gp) {
+            P.sel[gp[0]].forEach(function(v){ chips.push('<li><button type="button" class="tl-chip" data-group="' + gp[0] + '" data-value="' + esc(v) + '">' + esc(gp[1].label.replace(/ \(.*\)/, "")) + ': ' + esc(v) + ' <span aria-hidden="true">&times;</span><span class="visually-hidden"> remove</span></button></li>'); });
+        });
+        if (P.q) { chips.push('<li><button type="button" class="tl-chip" data-group="__q">Search: ' + esc(P.q) + ' <span aria-hidden="true">&times;</span></button></li>'); }
+        document.getElementById("tr-chips").innerHTML = chips.join("");
+        document.getElementById("tr-active-count").textContent = chips.length ? "(" + chips.length + ")" : "";
+        document.querySelectorAll("#tr-chips .tl-chip").forEach(function(b) {
+            b.addEventListener("click", function() {
+                if (b.dataset.group == "__q") { P.q = ""; document.getElementById("tr-search").value = ""; render(); return; }
+                toggle(b.dataset.group, b.dataset.value, false);
+            });
+        });
+        /* remember the view in the address bar, e.g. #pile=read&review=Needs%20review */
+        var parts = pile != "toread" ? ["pile=" + pile] : [];
+        if (P.sort != P.sorts[0][0]) { parts.push("sort=" + P.sort); }
+        Object.keys(P.sel).forEach(function(k){ P.sel[k].forEach(function(v){ parts.push(k + "=" + encodeURIComponent(v)); }); });
+        history.replaceState(null, "", parts.length ? "#" + parts.join("&") : location.pathname + location.search);
+    }
+
+    document.querySelectorAll(".tr-tab").forEach(function(t) {
+        t.addEventListener("click", function() { pile = t.dataset.pile; P = PILES[pile]; buildPile(); });
+    });
+    document.getElementById("tr-sort").addEventListener("change", function(e){ P.sort = e.target.value; render(); });
+    document.getElementById("tr-search").addEventListener("input", function(e){ P.q = e.target.value.trim(); render(); });
+    document.getElementById("tr-reset").addEventListener("click", function(){ clearAll(); P.q = ""; document.getElementById("tr-search").value = ""; render(); });
+    if (window.matchMedia("(max-width: 991.98px)").matches) { document.querySelector(".tl-filters").removeAttribute("open"); }
+
+    /* restore a view from the address bar */
+    var hashParts = location.hash.slice(1).split("&").filter(function(p){ return p.indexOf("=") != -1; });
+    hashParts.forEach(function(p){ var i = p.indexOf("="); if (p.slice(0, i) == "pile" && PILES[p.slice(i + 1)]) { pile = p.slice(i + 1); P = PILES[pile]; } });
+    hashParts.forEach(function(p) {
+        var i = p.indexOf("="), k = p.slice(0, i), v = decodeURIComponent(p.slice(i + 1));
+        if (k == "sort" && P.sorts.some(function(s){ return s[0] == v; })) { P.sort = v; }
+        else if (P.sel[k]) { P.sel[k].push(v); }
+    });
+    buildPile();
+})();
+</script>
