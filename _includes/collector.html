@@ -1,0 +1,35 @@
+{%- comment -%}
+    Collector bionote for the About page.
+    Everything comes from the "collector:" block at the top of pages/about.md.
+    Photo: upload it to objects/about/ and write just the filename in "photo".
+{%- endcomment -%}
+{%- assign c = page.collector -%}
+{%- if c -%}
+{%- capture photo-path -%}{%- if c.photo contains '/' -%}{{ c.photo }}{%- else -%}{{ '/objects/about/' | append: c.photo | relative_url }}{%- endif -%}{%- endcapture -%}
+<section class="collector" aria-labelledby="collector-name">
+    <div class="collector-photo{% unless c.photo %} no-photo{% endunless %}">
+        {%- if c.photo -%}
+        <img src="{{ photo-path }}" alt="Portrait of {{ c.name | escape }}" onerror="this.parentNode.classList.add('no-photo'); this.remove();">
+        {%- endif -%}
+        <span class="collector-initials" aria-hidden="true">{{ c.initials }}</span>
+    </div>
+    <div class="collector-text">
+        <p class="collector-kicker">About the Collector</p>
+        <h2 id="collector-name" class="collector-name">{{ c.name }}</h2>
+        {% if c.role %}<p class="collector-role">{{ c.role }}</p>{% endif %}
+        <div class="collector-bio">{{ c.bio | markdownify }}</div>
+        {%- if c.sites -%}
+        <ul class="collector-sites list-unstyled">
+            {% for sitelink in c.sites %}<li><a href="{{ sitelink.url }}" rel="noopener" target="_blank">{% include feature/icon.html icon=sitelink.icon %}<span class="collector-site-label">{{ sitelink.label }}</span><span class="collector-site-url">{{ sitelink.url | remove: 'https://' | remove: 'http://' | remove: 'www.' | split: '/' | first }}</span></a></li>{% endfor %}
+        </ul>
+        {%- endif -%}
+        <ul class="collector-links list-unstyled">
+            {% if c.email %}<li><a href="mailto:{{ c.email }}">{% include feature/icon.html icon="envelope" %}<span>{{ c.email }}</span></a></li>{% endif %}
+            {% if c.linkedin %}<li><a href="{{ c.linkedin }}" rel="noopener" target="_blank">{% include feature/icon.html icon="linkedin" %}<span>LinkedIn</span></a></li>{% endif %}
+            {% if c.x %}<li><a href="https://x.com/{{ c.x }}" rel="noopener" target="_blank"><span class="collector-x" aria-hidden="true">𝕏</span><span>@{{ c.x }}</span></a></li>{% endif %}
+            {% if c.instagram %}<li><a href="https://www.instagram.com/{{ c.instagram }}/" rel="noopener" target="_blank">{% include feature/icon.html icon="instagram" %}<span>@{{ c.instagram }}</span></a></li>{% endif %}
+            {% if c.facebook %}<li><a href="https://www.facebook.com/{{ c.facebook }}" rel="noopener" target="_blank">{% include feature/icon.html icon="facebook" %}<span>@{{ c.facebook }}</span></a></li>{% endif %}
+        </ul>
+    </div>
+</section>
+{%- endif -%}
