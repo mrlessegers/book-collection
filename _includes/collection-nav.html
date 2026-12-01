@@ -1,41 +1,67 @@
+{%- comment -%}
+    Main navigation, built from _data/config-nav.csv
+    - display_name: the label
+    - stub: the page link; leave empty to make a dropdown group (e.g. "Explore")
+    - dropdown_parent: the group name, for pages inside a dropdown
+    - description, icon: shown in dropdowns (icon = a Bootstrap Icon name, https://icons.getbootstrap.com/)
+    - also_active: other pages that should highlight this item, e.g. /subject.html for Subjects (separate several with ;)
+{%- endcomment -%}
+{%- assign nav-all = site.data.config-nav | where_exp: 'item', 'item.display_name' -%}
 <nav aria-label="Main" class="navbar navbar-expand-lg sticky-top {{ site.data.theme.navbar-color | default: 'navbar-dark' }} {{ site.data.theme.navbar-background | default: 'bg-dark' }}">
     <div class="container">
-        {% if page.layout == "home-infographic" %}<a class="navbar-brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>{% else %}<span class="navbar-brand d-lg-none">Menu</span>{% endif %}
+        <a class="navbar-brand nav-brand{% if page.layout == 'home-infographic' %} is-shown{% endif %}" href="{{ '/' | relative_url }}">{{ site.title }}</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#page-nav" aria-controls="page-nav" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
+            <span class="nav-toggle-label">Menu</span><span class="navbar-toggler-icon"></span>
         </button>
-
-        {% if site.organization-logo-nav %}<span class="d-lg-none text-end">
-            <a href="{{ site.organization-link }}">
-                <img class="img-fluid" id="mobile-nav-image" src="{{ site.organization-logo-nav | relative_url }}" title="{{ site.organization-name }}" alt="{{ site.organization-name }} home" >
-            </a>
-        </span>{% endif %}
-        
         <div class="collapse navbar-collapse" id="page-nav">
             <ul class="navbar-nav me-auto">
-                {%- assign navItems = site.data.config-nav | where_exp: 'item', 'item.display_name' | where_exp: 'item', 'item.dropdown_parent == nil' -%} 
-                {% for nav in navItems %}
-                {% if nav.stub %}
+                {%- assign navItems = nav-all | where_exp: 'item', 'item.dropdown_parent == nil' -%}
+                {%- for nav in navItems -%}
+                {%- if nav.stub -%}
+                {%- assign extra = nav.also_active | default: '' | split: ';' -%}
+                {%- assign on = false -%}
+                {%- if page.url == nav.stub -%}{%- assign on = true -%}{%- endif -%}
+                {%- for e in extra -%}{%- assign e2 = e | strip -%}{%- if e2 != '' and page.url == e2 -%}{%- assign on = true -%}{%- endif -%}{%- endfor -%}
                 <li class="nav-item">
-                    <a class="nav-link{% if page.url == nav.stub %} active{% endif %}"{% if page.url == nav.stub %} aria-current="page"{% endif %} href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
+                    <a class="nav-link{% if on %} active{% endif %}"{% if on %} aria-current="page"{% endif %} href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
                 </li>
                 {%- else -%}
+                {%- assign navChildren = nav-all | where_exp: 'item', 'item.dropdown_parent == nav.display_name' -%}
+                {%- assign on = false -%}
+                {%- for c in navChildren -%}
+                    {%- if page.url == c.stub -%}{%- assign on = true -%}{%- endif -%}
+                    {%- assign extra = c.also_active | default: '' | split: ';' -%}
+                    {%- for e in extra -%}{%- assign e2 = e | strip -%}{%- if e2 != '' and page.url == e2 -%}{%- assign on = true -%}{%- endif -%}{%- endfor -%}
+                {%- endfor -%}
                 <li class="nav-item dropdown">
-                    {% assign navChildren = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nav.display_name' %}
-                    {%- assign childStubs = navChildren | map: 'stub' -%}
-                    <a class="nav-link  dropdown-toggle{% if childStubs contains page.url %} active{% endif %}" data-bs-toggle="dropdown" href="#" role="button" aria-haspopup="true" aria-expanded="false">{{ nav.display_name }}</a>
-                    <div class="dropdown-menu">
-                        {% for c in navChildren %}
-                        <a class="dropdown-item {% if page.url == c.stub %}active{% endif %}" href="{{ c.stub | relative_url }}">{{ c.display_name }}</a>
-                        {% endfor %}
-                    </div>
+                    <a class="nav-link dropdown-toggle{% if on %} active{% endif %}" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">{{ nav.display_name }}</a>
+                    <ul class="dropdown-menu nav-menu">
+                        {%- for c in navChildren -%}
+                        {%- assign con = false -%}
+                        {%- if page.url == c.stub -%}{%- assign con = true -%}{%- endif -%}
+                        {%- assign extra = c.also_active | default: '' | split: ';' -%}
+                        {%- for e in extra -%}{%- assign e2 = e | strip -%}{%- if e2 != '' and page.url == e2 -%}{%- assign con = true -%}{%- endif -%}{%- endfor -%}
+                        <li><a class="dropdown-item nav-menu-item{% if con %} active{% endif %}"{% if con %} aria-current="page"{% endif %} href="{{ c.stub | relative_url }}">
+                            {%- if c.icon -%}<span class="nav-menu-icon">{% include feature/icon.html icon=c.icon %}</span>{%- endif -%}
+                            <span class="nav-menu-text"><span class="nav-menu-label">{{ c.display_name }}</span>{% if c.description %}<span class="nav-menu-desc">{{ c.description }}</span>{% endif %}</span>
+                        </a></li>
+                        {%- endfor -%}
+                    </ul>
                 </li>
-                {% endif %}
+                {%- endif -%}
                 {%- endfor -%}
             </ul>
-            
             {% include nav-search-lunr.html %}
-            
         </div>
     </div>
 </nav>
+<script>
+/* show the site title in the bar once the masthead has scrolled away */
+(function() {
+    var brand = document.querySelector(".nav-brand"), head = document.querySelector(".masthead");
+    if (!brand || !head || brand.classList.contains("is-shown") || !("IntersectionObserver" in window)) { return; }
+    new IntersectionObserver(function(entries) {
+        brand.classList.toggle("is-visible", !entries[0].isIntersecting);
+    }).observe(head);
+})();
+</script>

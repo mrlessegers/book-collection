@@ -141,13 +141,14 @@ layout: default
             '<span class="sh-level-head"><span class="sh-level-name">' + esc(node.name) + '</span><span class="sh-level-count">' + node.items.length + '</span>' + flags(node) + fill(node) + '</span>' +
             '<span class="sh-board">' + spines + '</span></button>';
     }
+    /* inside a bookcase the levels are drawn top to bottom, so the highest number sits on top and Level 1 at the bottom */
     function mapNode(node) {
         var k = kids(node);
         if (!k.length) { return level(node); }
         var childrenAreLeaves = k.every(function(c){ return !kids(c).length; });
         return '<div class="sh-node sh-depth-' + Math.min(node.depth, 2) + '">' +
             '<div class="sh-node-head"><button type="button" class="sh-node-name" data-loc="' + esc(node.full) + '">' + esc(node.name) + '</button><span class="sh-level-count">' + node.items.length + ' volumes</span>' + flags(node) + fill(node) + '</div>' + note(node) +
-            '<div class="' + (childrenAreLeaves ? 'sh-case' : 'sh-children') + '">' + k.map(mapNode).join("") + '</div></div>';
+            '<div class="' + (childrenAreLeaves ? 'sh-case' : 'sh-children') + '">' + (childrenAreLeaves ? k.slice().reverse() : k).map(mapNode).join("") + '</div></div>';
     }
     document.getElementById("sh-map").innerHTML = kids(root).map(mapNode).join("") || '<p class="tl-none">No shelf locations recorded yet.</p>';
     document.querySelectorAll("#sh-map [data-loc]").forEach(function(b) {

@@ -1,9 +1,11 @@
-display_name,stub,dropdown_parent
-Home,/
-Browse,/browse.html
-Creators,/creators.html
-Subjects,/subjects.html
-Timeline,/timeline.html
-Reading Piles,/to-read.html
-Shelves,/shelves.html
-About,/about.html
+display_name,stub,dropdown_parent,description,icon,also_active
+Home,/,,,,
+Browse,/browse.html,,,,/item.html
+Explore,,,,,
+Creators,/creators.html,Explore,"Authors, editors and translators",people,/creator.html
+Subjects,/subjects.html,Explore,Every theme with its own page,tags,/subject.html
+Timeline,/timeline.html,Explore,Filter the collection by its dates,calendar3,
+Manage,,,,,
+Reading Piles,/to-read.html,Manage,"To read, read and reference piles",bookmark-heart,
+Shelves,/shelves.html,Manage,Where every volume sits,bookshelf,
+About,/about.html,,,,
