@@ -20,6 +20,7 @@ Each record describes one physical volume: its creators, imprint and ISBN, the s
 - **Creators** lists every author, editor, translator and contributor. Each creator has a page with a short biography and every volume they are credited on.
 - **Subjects** lists every subject in the catalog. Each subject has its own page with a short description and its volumes, which you can sort and filter within that subject.
 - **Timeline** arranges the volumes by year of publication.
+- **Shelves** maps where every volume sits (place, bookcase, level) and flags volumes marked for relocation or in fragile condition.
 - On each item page, select any linked value (a subject, a shelf location, a condition, a reading status or priority) to find related volumes.
 
 ## The Reading Queue

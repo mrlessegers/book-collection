@@ -1,0 +1,297 @@
+---
+# Shelf manager: where every volume sits, and what needs moving or attention.
+# Locations come from shelf_location, written as a path from biggest to smallest, separated by " - "
+#   e.g. "Sikatuna - Ref Shelf - Level 1"  (place - bookcase - level; any depth works)
+# Optional notes per location in _data/shelves.csv (columns: location, description, capacity)
+#   - location: the full path, or any part of it ("Sikatuna", "Sikatuna - Ref Shelf")
+#   - capacity: how many volumes it holds; shows a fill bar
+layout: default
+---
+{%- assign shelf-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
+<div class="container py-4 shelves-page">
+    {{ content }}
+    <ul id="sh-stats" class="tr-stats list-unstyled"></ul>
+    <section class="sh-map-wrap" aria-labelledby="sh-map-title">
+        <h2 id="sh-map-title" class="sh-section-title">Shelf map</h2>
+        <div id="sh-map" class="sh-map"></div>
+    </section>
+    <div class="tl-layout">
+        <aside class="tl-sidebar" aria-label="Sort and filter shelved volumes">
+            <details class="tl-filters" open>
+                <summary class="tl-filters-toggle">Sort and filter <span id="sh-active-count" class="tl-active-count"></span></summary>
+                <div class="tl-panel">
+                    <label class="tl-label" for="sh-search">Search the shelves</label>
+                    <input type="search" id="sh-search" class="form-control form-control-sm tr-search" placeholder="Title, author, publisher&hellip;">
+                    <label class="tl-label" for="sh-sort">Sort and group by</label>
+                    <select id="sh-sort" class="form-select form-select-sm">
+                        <option value="location">Shelf location</option>
+                        <option value="disposition">Disposition</option>
+                        <option value="condition">Condition</option>
+                        <option value="subject">Subject</option>
+                        <option value="shelved">Recently shelved</option>
+                        <option value="title">Title</option>
+                        <option value="author">Author</option>
+                    </select>
+                    <div id="sh-groups"></div>
+                    <button type="button" id="sh-reset" class="btn btn-outline-secondary btn-sm w-100 mt-3">Clear all filters</button>
+                </div>
+            </details>
+        </aside>
+        <section class="tl-main" aria-live="polite">
+            <div class="tl-summary">
+                <p id="sh-count" class="browse-count mb-0"></p>
+                <ul id="sh-chips" class="tl-chips list-unstyled"></ul>
+            </div>
+            <ol id="sh-grid" class="tl-grid tr-grid list-unstyled"></ol>
+        </section>
+    </div>
+</div>
+<script>
+(function() {
+    var SEP = " - ";
+    /* dispositions and conditions that mean "do something about this volume" */
+    var MOVE = ["for relocation", "for disposal", "for donation", "for sale"];
+    var CARE = ["brittle pages", "pee damage", "bite marks (rodent)"];
+    var notes = {};
+    {% for s in site.data.shelves %}{% if s.location %}notes[{{ s.location | strip | downcase | jsonify }}] = { description: {{ s.description | default: "" | jsonify }}, capacity: {{ s.capacity | default: "" | strip | jsonify }} };
+    {% endif %}{% endfor %}
+    var items = [ {% for i in shelf-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "disposition": {{ i.disposition | default: "" | strip | jsonify }}, "condition": {{ i.condition | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function slug(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
+    function names(value) {
+        return value.split(";").map(function(n) {
+            n = n.replace(/\s*\([^)]*\)/, "").trim();
+            var parts = n.split(",");
+            if (parts.length != 2) { return n; }
+            var given = parts[1].trim(), suffix = "";
+            var m = given.match(/\s+(Jr\.?|Sr\.?|II|III|IV)$/);
+            if (m) { suffix = " " + m[1]; given = given.slice(0, m.index); }
+            return given + " " + parts[0].trim() + suffix;
+        }).filter(function(n){ return n != ""; }).join(", ");
+    }
+    function shelvedSort(v) { var m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) { return +m[3] * 10000 + +m[1] * 100 + +m[2]; } m = v.match(/(\d{4})/); return m ? +m[1] * 10000 : 0; }
+    var cmpText = function(a, b){ return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }); };
+
+    /* derived values */
+    items.forEach(function(it) {
+        it.path = it.shelf ? it.shelf.split(SEP).map(function(p){ return p.trim(); }) : [];
+        it.prefixes = it.path.map(function(p, i){ return it.path.slice(0, i + 1).join(SEP); });
+        it.subjects = it.subject.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; });
+        it.conditions = it.condition.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; });
+        it.toMove = MOVE.indexOf(it.disposition.toLowerCase()) != -1;
+        it.needsCare = it.conditions.some(function(c){ return CARE.indexOf(c.toLowerCase()) != -1; });
+        it.f = {
+            location: it.prefixes.length ? it.prefixes : ["No shelf location"],
+            disposition: [it.disposition || "No disposition"],
+            condition: it.conditions.length ? it.conditions : ["No condition"],
+            status: [it.status || "No reading status"],
+            collection: [it.collection || "No collection"],
+            subject: it.subjects.length ? it.subjects : ["No subject"]
+        };
+    });
+
+    /* location tree: { name, full, depth, children: {}, items: [] } */
+    var root = { children: {}, items: [] };
+    items.forEach(function(it) {
+        var node = root;
+        it.path.forEach(function(p, i) {
+            if (!node.children[p]) { node.children[p] = { name: p, full: it.path.slice(0, i + 1).join(SEP), depth: i, children: {}, items: [] }; }
+            node = node.children[p];
+            node.items.push(it);
+        });
+    });
+    function kids(node) { return Object.keys(node.children).sort(cmpText).map(function(k){ return node.children[k]; }); }
+
+    var state = { sort: "location", q: "", sel: {} };
+    var GROUPS = [
+        ["location", "Shelf location"], ["disposition", "Disposition"], ["condition", "Condition"],
+        ["status", "Reading status"], ["collection", "Collection"], ["subject", "Subjects (themes)"]
+    ];
+    GROUPS.forEach(function(g){ state.sel[g[0]] = []; });
+
+    /* stats */
+    var unshelved = items.filter(function(i){ return !i.shelf; }).length;
+    var leaves = 0; (function count(n){ var k = kids(n); if (!k.length && n !== root) { leaves++; } k.forEach(count); })(root);
+    function statTile(n, label, quick, cls) { return '<li class="tr-stat' + (cls ? ' ' + cls : '') + '"><button type="button" data-quick="' + esc(quick) + '"><span class="tr-stat-n">' + n + '</span><span class="tr-stat-label">' + esc(label) + '</span></button></li>'; }
+    document.getElementById("sh-stats").innerHTML =
+        statTile(items.length - unshelved, "volumes shelved", "") +
+        statTile(leaves, leaves == 1 ? "shelf location" : "shelf locations", "") +
+        statTile(items.filter(function(i){ return i.toMove; }).length, "to move or let go", "__move", "is-urgent") +
+        statTile(items.filter(function(i){ return i.needsCare; }).length, "need care", "__care") +
+        statTile(unshelved, "not shelved", "location:No shelf location");
+
+    /* shelf map: places > bookcases > levels, each level with a fill bar and a strip of covers */
+    function fill(node) {
+        var cap = notes[node.full.toLowerCase()] ? parseInt(notes[node.full.toLowerCase()].capacity, 10) : NaN;
+        if (!cap) { return ""; }
+        var pct = Math.min(100, Math.round(node.items.length / cap * 100));
+        return '<span class="sh-fill' + (node.items.length > cap ? ' is-over' : pct >= 90 ? ' is-near' : '') + '" title="' + node.items.length + ' of ' + cap + '"><span style="width:' + pct + '%"></span></span><span class="sh-cap">' + node.items.length + ' / ' + cap + (node.items.length > cap ? ' &middot; over capacity' : '') + '</span>';
+    }
+    function flags(node) {
+        var mv = node.items.filter(function(i){ return i.toMove; }).length, cr = node.items.filter(function(i){ return i.needsCare; }).length;
+        return (mv ? '<span class="tr-flag is-review">' + mv + ' to move</span>' : '') + (cr ? '<span class="tr-flag">' + cr + ' need care</span>' : '');
+    }
+    function note(node) { var n = notes[node.full.toLowerCase()]; return n && n.description ? '<p class="sh-note">' + esc(n.description) + '</p>' : ''; }
+    function level(node) {
+        var spines = node.items.slice().sort(function(a, b){ return cmpText(a.title, b.title); }).map(function(it) {
+            return '<span class="sh-spine' + (it.toMove ? ' is-move' : '') + '" title="' + esc(it.title) + '">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>';
+        }).join("");
+        return '<button type="button" class="sh-level" data-loc="' + esc(node.full) + '">' +
+            '<span class="sh-level-head"><span class="sh-level-name">' + esc(node.name) + '</span><span class="sh-level-count">' + node.items.length + '</span>' + flags(node) + fill(node) + '</span>' +
+            '<span class="sh-board">' + spines + '</span></button>';
+    }
+    function mapNode(node) {
+        var k = kids(node);
+        if (!k.length) { return level(node); }
+        var childrenAreLeaves = k.every(function(c){ return !kids(c).length; });
+        return '<div class="sh-node sh-depth-' + Math.min(node.depth, 2) + '">' +
+            '<div class="sh-node-head"><button type="button" class="sh-node-name" data-loc="' + esc(node.full) + '">' + esc(node.name) + '</button><span class="sh-level-count">' + node.items.length + ' volumes</span>' + flags(node) + fill(node) + '</div>' + note(node) +
+            '<div class="' + (childrenAreLeaves ? 'sh-case' : 'sh-children') + '">' + k.map(mapNode).join("") + '</div></div>';
+    }
+    document.getElementById("sh-map").innerHTML = kids(root).map(mapNode).join("") || '<p class="tl-none">No shelf locations recorded yet.</p>';
+    document.querySelectorAll("#sh-map [data-loc]").forEach(function(b) {
+        b.addEventListener("click", function() {
+            clearAll(); toggle("location", b.dataset.loc, true);
+            document.querySelector(".tl-layout").scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    });
+
+    /* sidebar */
+    function counts(key) { var c = {}; items.forEach(function(it){ it.f[key].forEach(function(v){ c[v] = (c[v] || 0) + 1; }); }); return c; }
+    function option(key, v, n, label, indent) {
+        return '<li' + (indent ? ' style="padding-left:' + indent + 'rem"' : '') + '><label><input type="checkbox" data-group="' + key + '" value="' + esc(v) + '">' + label + '<span class="tl-n">' + n + '</span></label></li>';
+    }
+    function buildSidebar() {
+        var html = GROUPS.map(function(g) {
+            var key = g[0], c = counts(key), opts = "";
+            if (key == "location") {
+                (function walk(node){ kids(node).forEach(function(k){ opts += option(key, k.full, k.items.length, '<span>' + esc(k.name) + '</span>', k.depth * 0.9); walk(k); }); })(root);
+                if (c["No shelf location"]) { opts += option(key, "No shelf location", c["No shelf location"], '<span class="tl-nodate">No shelf location</span>'); }
+            } else {
+                opts = Object.keys(c).sort(function(a, b){ var na = /^No /.test(a), nb = /^No /.test(b); return na != nb ? (na ? 1 : -1) : cmpText(a, b); }).map(function(v) {
+                    var badge = (key == "disposition" || key == "condition" || key == "status") && !/^No /.test(v);
+                    return option(key, v, c[v], badge ? '<span class="status status-' + slug(v) + ' tr-mini">' + esc(v) + '</span>' : '<span' + (/^No /.test(v) ? ' class="tl-nodate"' : '') + '>' + esc(v) + '</span>');
+                }).join("");
+            }
+            return '<details class="tl-group"' + (key == "collection" || key == "subject" ? '' : ' open') + '><summary>' + esc(g[1]) + '</summary><ul class="list-unstyled tl-options">' + opts + '</ul></details>';
+        }).join("");
+        document.getElementById("sh-groups").innerHTML = html;
+        document.querySelectorAll("#sh-groups input").forEach(function(cb) {
+            cb.addEventListener("change", function(){ toggle(cb.dataset.group, cb.value, cb.checked); });
+        });
+    }
+    function toggle(group, value, on) {
+        var list = state.sel[group], i = list.indexOf(value);
+        if (on && i == -1) { list.push(value); }
+        if (!on && i != -1) { list.splice(i, 1); }
+        var cb = document.querySelector('#sh-groups input[data-group="' + group + '"][value="' + CSS.escape(value) + '"]');
+        if (cb) { cb.checked = on; }
+        render();
+    }
+    function clearAll() {
+        Object.keys(state.sel).forEach(function(k){ state.sel[k] = []; });
+        state.quick = "";
+        document.querySelectorAll("#sh-groups input").forEach(function(cb){ cb.checked = false; });
+    }
+    function matches(it) {
+        if (state.quick == "__move" && !it.toMove) { return false; }
+        if (state.quick == "__care" && !it.needsCare) { return false; }
+        var q = state.q.toLowerCase();
+        if (q && [it.title, it.creator, names(it.creator), it.publisher, it.subject, it.shelf].join(" ").toLowerCase().indexOf(q) == -1) { return false; }
+        return GROUPS.every(function(g) {
+            var s = state.sel[g[0]];
+            return !s.length || it.f[g[0]].some(function(v){ return s.indexOf(v) != -1; });
+        });
+    }
+
+    var SORTS = {
+        location: [function(a, b){ return cmpText(a.shelf || "￿", b.shelf || "￿") || cmpText(a.title, b.title); }, function(it){ return it.shelf ? it.path.join(" › ") : "No shelf location"; }],
+        disposition: [function(a, b){ return (b.toMove - a.toMove) || cmpText(a.disposition || "￿", b.disposition || "￿") || cmpText(a.title, b.title); }, function(it){ return it.disposition || "No disposition"; }],
+        condition: [function(a, b){ return (b.needsCare - a.needsCare) || cmpText(a.condition || "￿", b.condition || "￿") || cmpText(a.title, b.title); }, function(it){ return it.conditions.join(" + ") || "No condition"; }],
+        subject: [function(a, b){ return cmpText(a.subjects[0] || "￿", b.subjects[0] || "￿") || cmpText(a.title, b.title); }, function(it){ return it.subjects[0] || "No subject"; }],
+        shelved: [function(a, b){ return shelvedSort(b.shelved) - shelvedSort(a.shelved) || cmpText(a.title, b.title); }, function(it){ return it.shelved ? "Shelved " + it.shelved : "No shelving date"; }],
+        title: [function(a, b){ return cmpText(a.title, b.title); }, null],
+        author: [function(a, b){ return cmpText(a.creator || "￿", b.creator || "￿") || cmpText(a.title, b.title); }, null]
+    };
+
+    function card(it) {
+        var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
+        var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
+            it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
+        return '<li class="tl-card tr-card"><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+            '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
+            '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
+            (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
+            '<span class="tr-shelf">' + (it.shelf ? it.path.map(esc).join(' <span aria-hidden="true">&rsaquo;</span> ') : 'Not shelved') + '</span>' +
+            (badges ? '<span class="tr-badges">' + badges + '</span>' : '') + '</span></a></li>';
+    }
+
+    function render() {
+        var sort = SORTS[state.sort];
+        var shown = items.filter(matches).sort(sort[0]);
+        var html = "", last = null;
+        shown.forEach(function(it) {
+            if (sort[1]) {
+                var h = sort[1](it);
+                if (h != last) {
+                    var n = shown.filter(function(x){ return sort[1](x) == h; }).length;
+                    html += '<li class="tr-heading"><h2>' + esc(h) + ' <span class="tl-year-count">' + n + '</span></h2></li>';
+                    last = h;
+                }
+            }
+            html += card(it);
+        });
+        document.getElementById("sh-grid").innerHTML = html || '<li class="tl-none">No volumes match these filters.</li>';
+        document.getElementById("sh-count").innerHTML = shown.length == items.length ? "<strong>" + items.length + "</strong> volumes" : "<strong>" + shown.length + "</strong> of " + items.length + " volumes";
+
+        var chips = [];
+        if (state.quick) { chips.push('<li><button type="button" class="tl-chip" data-group="__quick">' + (state.quick == "__move" ? "To move or let go" : "Needs care") + ' <span aria-hidden="true">&times;</span></button></li>'); }
+        GROUPS.forEach(function(g) {
+            state.sel[g[0]].forEach(function(v){ chips.push('<li><button type="button" class="tl-chip" data-group="' + g[0] + '" data-value="' + esc(v) + '">' + esc(g[1].replace(/ \(.*\)/, "")) + ': ' + esc(v.split(SEP).join(" › ")) + ' <span aria-hidden="true">&times;</span><span class="visually-hidden"> remove</span></button></li>'); });
+        });
+        if (state.q) { chips.push('<li><button type="button" class="tl-chip" data-group="__q">Search: ' + esc(state.q) + ' <span aria-hidden="true">&times;</span></button></li>'); }
+        document.getElementById("sh-chips").innerHTML = chips.join("");
+        document.getElementById("sh-active-count").textContent = chips.length ? "(" + chips.length + ")" : "";
+        document.querySelectorAll("#sh-chips .tl-chip").forEach(function(b) {
+            b.addEventListener("click", function() {
+                if (b.dataset.group == "__q") { state.q = ""; document.getElementById("sh-search").value = ""; render(); return; }
+                if (b.dataset.group == "__quick") { state.quick = ""; render(); return; }
+                toggle(b.dataset.group, b.dataset.value, false);
+            });
+        });
+        /* highlight the selected locations on the map */
+        document.querySelectorAll("#sh-map [data-loc]").forEach(function(b){ b.classList.toggle("is-selected", state.sel.location.indexOf(b.dataset.loc) != -1); });
+        /* remember the view, e.g. #location=Sikatuna%20-%20Ref%20Shelf%20-%20Level%201 */
+        var parts = [];
+        if (state.sort != "location") { parts.push("sort=" + state.sort); }
+        if (state.quick) { parts.push("show=" + state.quick.slice(2)); }
+        GROUPS.forEach(function(g){ state.sel[g[0]].forEach(function(v){ parts.push(g[0] + "=" + encodeURIComponent(v)); }); });
+        history.replaceState(null, "", parts.length ? "#" + parts.join("&") : location.pathname + location.search);
+    }
+
+    document.querySelectorAll("#sh-stats button").forEach(function(b) {
+        b.addEventListener("click", function() {
+            clearAll();
+            var q = b.dataset.quick;
+            if (q.indexOf("__") == 0) { state.quick = q; render(); }
+            else if (q) { var i = q.indexOf(":"); toggle(q.slice(0, i), q.slice(i + 1), true); }
+            else { render(); }
+        });
+    });
+    document.getElementById("sh-sort").addEventListener("change", function(e){ state.sort = e.target.value; render(); });
+    document.getElementById("sh-search").addEventListener("input", function(e){ state.q = e.target.value.trim(); render(); });
+    document.getElementById("sh-reset").addEventListener("click", function(){ clearAll(); state.q = ""; document.getElementById("sh-search").value = ""; render(); });
+    if (window.matchMedia("(max-width: 991.98px)").matches) { document.querySelector(".tl-filters").removeAttribute("open"); }
+
+    buildSidebar();
+    location.hash.slice(1).split("&").forEach(function(p) {
+        var i = p.indexOf("="); if (i == -1) { return; }
+        var k = p.slice(0, i), v = decodeURIComponent(p.slice(i + 1));
+        if (k == "sort" && SORTS[v]) { state.sort = v; document.getElementById("sh-sort").value = v; }
+        else if (k == "show" && (v == "move" || v == "care")) { state.quick = "__" + v; }
+        else if (state.sel[k]) { state.sel[k].push(v); var cb = document.querySelector('#sh-groups input[data-group="' + k + '"][value="' + CSS.escape(v) + '"]'); if (cb) { cb.checked = true; } }
+    });
+    render();
+})();
+</script>
