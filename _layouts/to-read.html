@@ -1,7 +1,7 @@
 ---
 # Reading piles page: two piles, switched with the tabs at the top.
 #   To read  - reading_status "To read" or "Currently reading"
-#   Read     - reading_status "Done" or "Did not finished (DNF)"
+#   Read     - reading_status "Done" or "Did not finish (DNF)"
 #   Reference - reading_status "Reference"
 # Each pile has its own sidebar: search, sort/group, and filters by subject (themes) and reading metadata.
 # The Read pile flags volumes that still need a review (empty "review") or a rating (empty "rating").
@@ -76,7 +76,7 @@ layout: default
     /* derived values shared by both piles */
     all.forEach(function(it) {
         it.statusKey = it.status.toLowerCase();
-        it.statusLabel = it.statusKey == "did not finished (dnf)" ? "Did not finished (DNF)" : titleCase(it.statusKey);
+        it.statusLabel = it.statusKey == "did not finish (dnf)" ? "Did not finish (DNF)" : titleCase(it.statusKey);
         it.subjects = it.subject.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; });
         it.prio = PRIORITIES.filter(function(p){ return p.toLowerCase() == it.priority.toLowerCase(); })[0] || "";
         it.targetYear = /^\d{4}$/.test(it.target) ? +it.target : null;
@@ -129,7 +129,7 @@ layout: default
         },
         read: {
             noun: "volumes read",
-            includes: function(it){ return it.statusKey == "done" || it.statusKey == "did not finished (dnf)"; },
+            includes: function(it){ return it.statusKey == "done" || it.statusKey == "did not finish (dnf)"; },
             stats: function(p) {
                 var rated = p.filter(function(i){ return i.stars; });
                 var avg = rated.length ? (rated.reduce(function(s, i){ return s + i.stars; }, 0) / rated.length).toFixed(1) : "–";
@@ -145,7 +145,7 @@ layout: default
                 ["review", { label: "Review", order: ["Needs review", "Reviewed"], values: function(it){ return [it.hasReview ? "Reviewed" : "Needs review"]; } }],
                 ["rating", { label: "Rating", order: ["5 stars", "4 stars", "3 stars", "2 stars", "1 star", "Not rated"], values: function(it){ return [it.stars ? it.stars + (it.stars == 1 ? " star" : " stars") : "Not rated"]; } }],
                 ["readyear", { label: "Year read", values: function(it){ return [it.readDate ? it.readDate.year : "No read date"]; } }],
-                ["status", { label: "Reading status", order: ["Done", "Did not finished (DNF)"], values: function(it){ return [it.statusLabel]; } }],
+                ["status", { label: "Reading status", order: ["Done", "Did not finish (DNF)"], values: function(it){ return [it.statusLabel]; } }],
                 ["subject", common.subject], ["collection", common.collection], ["acquired", common.acquired]
             ],
             sorts: [
@@ -158,7 +158,7 @@ layout: default
             ],
             badges: function(it) {
                 var b = "";
-                if (it.statusKey == "did not finished (dnf)") { b += '<span class="status status-did-not-finished-dnf-">DNF</span>'; }
+                if (it.statusKey == "did not finish (dnf)") { b += '<span class="status status-did-not-finish-dnf-">DNF</span>'; }
                 b += it.stars ? '<span class="tr-stars" aria-label="' + it.stars + ' out of 5">' + "★".repeat(it.stars) + '<span class="tr-stars-off">' + "★".repeat(5 - it.stars) + '</span></span>' : '<span class="tr-flag">No rating</span>';
                 if (!it.hasReview) { b += '<span class="tr-flag is-review">Needs review</span>'; }
                 if (it.readDate) { b += '<span class="tr-target">Read ' + esc(it.readDate.label) + '</span>'; }

@@ -90,7 +90,7 @@ layout: default
     var grid = document.getElementById("subject-items");
     var count = document.getElementById("subjectCount");
     var priorityRank = { "urgent": 1, "high": 2, "medium": 3, "low": 4 };
-    var statusRank = { "currently reading": 1, "to read": 2, "done": 3, "reference": 4, "did not finished (dnf)": 5 };
+    var statusRank = { "currently reading": 1, "to read": 2, "done": 3, "reference": 4, "did not finish (dnf)": 5 };
     function cmpText(a, b) { return a.localeCompare(b, undefined, { sensitivity: "base" }); }
     function year(it) { var m = String(it.date).match(/\d{4}/); return m ? parseInt(m[0], 10) : null; }
     var sorters = {
