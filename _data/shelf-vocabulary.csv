@@ -14,7 +14,7 @@ reading_status,To read,Not yet read
 reading_status,Currently reading,Being read now
 reading_status,Done,Read
 reading_status,Reference,Consulted rather than read through
-reading_status,Did not finished (DNF),Started but set aside for good
+reading_status,Did not finish (DNF),Started but set aside for good
 reading_priority,Urgent,Read next
 reading_priority,High,Read soon
 reading_priority,Medium,Read when time allows
