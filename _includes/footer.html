@@ -1,28 +1,57 @@
+{%- comment -%}
+    Footer. Links are built from _data/config-nav.csv: pages with a link go under "Catalog", and each dropdown group gets its own column.
+    The contact links come from the "collector:" block in pages/about.md.
+{%- endcomment -%}
+{%- assign nav-all = site.data.config-nav | where_exp: 'item', 'item.display_name' -%}
+{%- assign top = nav-all | where_exp: 'item', 'item.dropdown_parent == nil' -%}
+{%- assign about-page = site.pages | where: 'url', '/about.html' | first -%}
+{%- assign c = about-page.collector -%}
+{%- assign volumes = site.data[site.metadata] | where_exp: 'item', 'item.objectid' | where_exp: 'item', 'item.parentid == nil' | size -%}
 <footer class="site-footer mt-auto">
     <div class="container">
         <div class="row gy-4">
-            <div class="col-md-6">
+            <div class="col-lg-5">
                 <a href="{{ '/' | relative_url }}" class="footer-title">{{ site.title }}</a>
                 <p class="footer-description">{{ site.description }}</p>
+                {%- if c %}
+                <p class="footer-owner">Kept by <a href="{{ '/about.html' | relative_url }}">{{ c.name }}</a>{% if c.role %}, {{ c.role }}{% endif %}.</p>
+                <ul class="footer-social list-unstyled">
+                    {%- if c.email %}<li><a href="mailto:{{ c.email }}" aria-label="Email">{% include feature/icon.html icon="envelope" %}</a></li>{% endif %}
+                    {%- if c.linkedin %}<li><a href="{{ c.linkedin }}" rel="noopener" target="_blank" aria-label="LinkedIn">{% include feature/icon.html icon="linkedin" %}</a></li>{% endif %}
+                    {%- if c.instagram %}<li><a href="https://www.instagram.com/{{ c.instagram }}/" rel="noopener" target="_blank" aria-label="Instagram">{% include feature/icon.html icon="instagram" %}</a></li>{% endif %}
+                    {%- if c.facebook %}<li><a href="https://www.facebook.com/{{ c.facebook }}" rel="noopener" target="_blank" aria-label="Facebook">{% include feature/icon.html icon="facebook" %}</a></li>{% endif %}
+                    {%- if c.x %}<li><a href="https://x.com/{{ c.x }}" rel="noopener" target="_blank" aria-label="X">𝕏</a></li>{% endif %}
+                    {%- for s in c.sites %}<li><a href="{{ s.url }}" rel="noopener" target="_blank" aria-label="{{ s.label | escape }}" title="{{ s.label | escape }}">{% include feature/icon.html icon=s.icon %}</a></li>{% endfor %}
+                </ul>
+                {%- endif %}
             </div>
-            <div class="col-6 col-md-3">
-                <h2 class="footer-heading">Explore</h2>
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Catalog</h2>
                 <nav aria-label="Footer">
                     <ul id="footer-nav" class="list-unstyled footer-links">
-                        {%- assign navItems = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nil' -%}
-                        {% for nav in navItems %}
-                        {%- if nav.stub -%}{%- assign link = nav.stub -%}{%- else -%}{%- assign childStub = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nav.display_name' | first -%}{%- assign link = childStub.stub -%}{%- endif %}
-                        <li><a class="{% if page.url == link %}active{% endif %}" href="{{ link | relative_url }}"{% if page.url == link %} aria-current="page"{% endif %}>{{ nav.display_name }}</a></li>
-                        {%- endfor %}
+                        {%- for nav in top %}{% if nav.stub %}
+                        <li><a class="{% if page.url == nav.stub %}active{% endif %}" href="{{ nav.stub | relative_url }}"{% if page.url == nav.stub %} aria-current="page"{% endif %}>{{ nav.display_name }}</a></li>
+                        {%- endif %}{% endfor %}
                     </ul>
                 </nav>
             </div>
-            <div class="col-6 col-md-3">
+            {%- for nav in top %}{% unless nav.stub %}
+            {%- assign kids = nav-all | where_exp: 'item', 'item.dropdown_parent == nav.display_name' %}
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">{{ nav.display_name }}</h2>
+                <ul class="list-unstyled footer-links">
+                    {%- for k in kids %}
+                    <li><a class="{% if page.url == k.stub %}active{% endif %}" href="{{ k.stub | relative_url }}"{% if page.url == k.stub %} aria-current="page"{% endif %}>{{ k.display_name }}</a></li>
+                    {%- endfor %}
+                </ul>
+            </div>
+            {%- endunless %}{% endfor %}
+            <div class="col-6 col-md-3 col-lg-1">
                 <h2 class="footer-heading">Data</h2>
                 <ul class="list-unstyled footer-links">
-                    <li><a href="{{ '/data.html' | relative_url }}">Catalog table</a></li>
-                    <li><a href="{{ '/assets/data/metadata.csv' | relative_url }}" download>Metadata CSV</a></li>
-                    <li><a href="{{ '/assets/data/metadata.json' | relative_url }}">Metadata JSON</a></li>
+                    <li><a href="{{ '/data.html' | relative_url }}">Table</a></li>
+                    <li><a href="{{ '/assets/data/metadata.csv' | relative_url }}" download>CSV</a></li>
+                    <li><a href="{{ '/assets/data/metadata.json' | relative_url }}">JSON</a></li>
                 </ul>
                 {% if site.organization-logo-nav %}
                 <a href="{{ site.organization-link }}">
@@ -32,8 +61,8 @@
             </div>
         </div>
         <div class="footer-bottom">
-            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }}</span>
-            <span id="footer-credits">Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a></span>
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ volumes }} volumes cataloged</span>
+            <span id="footer-credits">Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a> &middot; <a href="#top" class="footer-top">Back to top &uarr;</a></span>
         </div>
     </div>
 </footer>

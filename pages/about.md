@@ -20,7 +20,7 @@ collector:
   facebook: blainnard.daemiaz
   # more links: label, url, and a Bootstrap icon name (https://icons.getbootstrap.com/)
   sites:
-    - label: Film criticism
+    - label: Film/Archiving blog
       url: https://temporalimprints.wordpress.com/
       icon: film
     - label: Book blog
@@ -83,7 +83,19 @@ See what's [urgent](browse.html#reading_priority:Urgent), [everything still to r
 
 ## About the Records
 
-Each record describes Adrian's own copy, not the work in general, so details like condition, shelf location and provenance belong to that particular volume. Cover images are drawn from online sources to help identify each volume and may differ from the edition on the shelf. The catalog is a work in progress: records are added and refined as books are shelved, read and reviewed.
+Every record is encoded by hand by Adrian, the collector. The catalog is not scraped or auto-filled from a database, because the details that matter most can only be judged with the book in hand:
+
+- **Condition.** Whether a volume is *Like new*, has *Browning pages*, or is *Brittle*, or shows *Bite marks (rodent)*, is assessed by looking at the physical copy.
+- **Disposition.** Whether a book is retained or marked for relocation, donation, sale or disposal is a decision about that copy and where it fits in the library.
+- **Exactness of edition.** Publisher, year and ISBN are checked against the copy on the shelf (its imprint, printing and cover), since the same title can appear in many editions that differ in text, translation and pagination.
+
+Each record therefore describes Adrian's own copy, not the work in general, and details like condition, shelf location and provenance belong to that particular volume. Cover images are drawn from online sources to help identify each volume and may differ from the edition on the shelf. The catalog is a work in progress: records are added and refined as books are shelved, read and reviewed.
+
+## Built with Claude
+
+The website itself was designed and built with the assistance of [Claude](https://claude.ai), an AI assistant made by Anthropic. Claude helped write the code for the pages (browsing, creators, subjects, the timeline, reading piles, shelf map and this site's layout) and the way the catalog data is organized and displayed.
+
+The division of labor is deliberate: **Claude helped build the tools; Adrian built the catalog.** The books, the records and the judgments about them, including every creator, edition, condition and shelf location, are his own. The site is built on [CollectionBuilder](https://collectionbuilder.github.io/), an open-source framework for digital collections.
 
 ## Collection as Data
 
