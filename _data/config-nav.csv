@@ -7,6 +7,7 @@ Subjects,/subjects.html,Explore,Every theme with its own page,tags,/subject.html
 Timeline,/timeline.html,Explore,Filter the collection by its dates,calendar3,
 Manage,,,,,
 Reading Piles,/to-read.html,Manage,"To read, read and reference piles",bookmark-heart,
+Reading List,/reading-list.html,Manage,"Cycles of sci-fi, theory and horror reading",journal-bookmark,
 Shelves,/shelves.html,Manage,Where every volume sits,bookshelf,
 Edit records,/edit.html,Manage,"Correct a record or add a book",pencil-square,
 About,/about.html,,,,

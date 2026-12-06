@@ -20,3 +20,8 @@ reading_priority,High,Read soon
 reading_priority,Medium,Read when time allows
 reading_priority,Low,Someday
 target_year,(a four-digit year),"Year you plan to read it by, e.g. 2027"
+reading_category,Goosebumps,Classic R.L. Stine horror: a light read between heavy ones
+reading_category,SF Masterworks,Gollancz SF Masterworks series volumes
+reading_category,Regular Block,The regular run of sci-fi / fantasy / horror titles
+reading_category,Theory,Theory and film-theory titles read alongside the fiction
+reading_category,General Literature,Literary fiction and essays outside the genre blocks

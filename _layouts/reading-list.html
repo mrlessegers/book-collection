@@ -1,0 +1,226 @@
+---
+# Reading list page: books grouped into reading cycles (reading_list) and blocks (reading_category).
+# Everything is read from _data/{{ site.metadata }}.csv. Quick status changes are stored as drafts
+# for the record editor (edit.html), which does the saving.
+layout: default
+---
+<div class="container py-4 rl-page">
+    {{ content }}
+
+    <div class="rl-top">
+        <div class="rl-cycle">
+            <label class="tl-label" for="rl-cycle">Cycle</label>
+            <select id="rl-cycle" class="form-select"></select>
+        </div>
+        <div class="rl-progress" aria-live="polite">
+            <p id="rl-progress-text" class="rl-progress-text"></p>
+            <div class="rl-bar" role="progressbar" aria-label="Books read in this cycle" aria-valuemin="0" aria-valuemax="100"><span id="rl-bar-fill"></span></div>
+        </div>
+    </div>
+
+    <ul id="rl-blocks" class="rl-blocks list-unstyled"></ul>
+    <p id="rl-draft" class="ed-banner" role="status" hidden></p>
+
+    <div class="rl-controls">
+        <div><label class="tl-label" for="rl-q">Search</label><input type="search" id="rl-q" class="form-control form-control-sm" placeholder="Title or author&hellip;" autocomplete="off"></div>
+        <div><label class="tl-label" for="rl-status">Status</label><select id="rl-status" class="form-select form-select-sm"><option value="">All</option></select></div>
+        <div><label class="tl-label" for="rl-prio">Priority</label><select id="rl-prio" class="form-select form-select-sm"><option value="">All</option></select></div>
+        <label class="rl-group"><input type="checkbox" id="rl-grouped"> Group by block</label>
+        <button type="button" id="rl-clear" class="ed-link">Clear filters</button>
+    </div>
+    <p id="rl-count" class="ed-count"></p>
+
+    <div class="rl-table-wrap">
+        <table class="rl-table">
+            <thead><tr id="rl-head"></tr></thead>
+            <tbody id="rl-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+(function() {
+    "use strict";
+    var ALL = {{ site.data[site.metadata] | jsonify }};
+    var VOCAB = {{ site.data.shelf-vocabulary | jsonify }};
+    var ITEM_URL = "{{ '/item.html' | relative_url }}";
+    var EDIT_URL = "{{ '/edit.html' | relative_url }}";
+    var COVER_DIR = "{{ '/objects/' | relative_url }}";
+    var STORE = "shelf-editor-v1";
+    var BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
+    var DEFAULT_CYCLE = "Cycle 5 (2026)";
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
+    var NOW = new Date(), TODAY_US = (NOW.getMonth() + 1) + "/" + NOW.getDate() + "/" + NOW.getFullYear();
+    function title(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
+    function plain(n) { n = n.replace(/\s*\([^)]*\)/, "").trim(); var p = n.split(","); return p.length == 2 ? p[1].trim() + " " + p[0].trim() : n; }
+    function authors(v) { return String(v || "").split(";").map(function(s){ return s.trim(); }).filter(Boolean).map(plain).join(", "); }
+    function sortName(v) { return String(v || "").split(";")[0].trim().toLowerCase(); }
+
+    var vocab = {};
+    VOCAB.forEach(function(v){ if (v.field && v.value && !/^\(/.test(v.value)) { (vocab[v.field] = vocab[v.field] || []).push(v.value); } });
+    var STATUSES = vocab.reading_status || ["To read", "Currently reading", "Done", "Reference", "Did not finish (DNF)"];
+    var PRIOS = vocab.reading_priority || ["Urgent", "High", "Medium", "Low"];
+    var PRIO_RANK = { "Urgent": 0, "High": 1, "Medium": 2, "Low": 3 };
+    var STATUS_RANK = { "Currently reading": 0, "To read": 1, "Done": 2, "Did not finish (DNF)": 3, "Reference": 4 };
+
+    var recs = ALL.filter(function(r){ return r.objectid && String(r.objectid).trim(); });
+    var base = {}; recs.forEach(function(r){ base[r.objectid] = r; });
+
+    /* drafts shared with the record editor */
+    function readStore() { var s = null; try { s = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) {} s = s || {}; s.edits = s.edits || {}; s.added = s.added || {}; s.addedOrder = s.addedOrder || []; s.pushed = s.pushed || {}; return s; }
+    function cur(r) {
+        var s = readStore(), o = {}; Object.keys(r).forEach(function(k){ o[k] = r[k] == null ? "" : String(r[k]); });
+        var e = s.edits[r.objectid] || {}; Object.keys(e).forEach(function(k){ o[k] = e[k]; });
+        return o;
+    }
+    function draftCount() { var s = readStore(); return Object.keys(s.edits).length + s.addedOrder.length; }
+    function saveField(id, k, v) {
+        var s = readStore(), b = base[id][k] == null ? "" : String(base[id][k]);
+        s.edits[id] = s.edits[id] || {};
+        if (v === b) { delete s.edits[id][k]; if (!Object.keys(s.edits[id]).length) { delete s.edits[id]; } } else { s.edits[id][k] = v; }
+        delete s.pushed[id];
+        try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) {}
+    }
+
+    /* state */
+    var state = { cycle: "", q: "", status: "", prio: "", block: "", sort: "block", dir: 1, grouped: false };
+    var cycles = [];
+    function cycleKey(l) { return String(l || "").trim(); }
+    function findCycles() {
+        var seen = {};
+        recs.forEach(function(r){ var l = cycleKey(cur(r).reading_list); if (l && l.toLowerCase() != "unassigned") { seen[l] = (seen[l] || 0) + 1; } });
+        cycles = Object.keys(seen).sort(function(a, b) {
+            var na = +(a.match(/(\d+)/) || [0, 0])[1], nb = +(b.match(/(\d+)/) || [0, 0])[1];
+            return nb - na || a.localeCompare(b);
+        });
+    }
+    function inCycle() { return recs.map(cur).filter(function(r){ return cycleKey(r.reading_list) == state.cycle; }); }
+    function isRead(r) { return r.reading_status == "Done"; }
+
+    /* top: cycle progress and block chips */
+    function renderTop() {
+        var all = inCycle(), done = all.filter(isRead).length, pct = all.length ? Math.round(100 * done / all.length) : 0;
+        $("rl-progress-text").innerHTML = '<strong>' + done + '</strong> of <strong>' + all.length + '</strong> read &middot; ' + pct + '%';
+        $("rl-bar-fill").style.width = pct + "%"; $("rl-bar-fill").parentNode.setAttribute("aria-valuenow", pct);
+        var cats = {}; all.forEach(function(r){ var c = r.reading_category || "Uncategorised"; cats[c] = cats[c] || { n: 0, d: 0 }; cats[c].n++; if (isRead(r)) { cats[c].d++; } });
+        var names = BLOCKS.filter(function(b){ return cats[b]; }).concat(Object.keys(cats).filter(function(c){ return BLOCKS.indexOf(c) == -1; }));
+        $("rl-blocks").innerHTML = '<li><button type="button" class="rl-block' + (state.block ? '' : ' is-on') + '" data-block=""><span class="rl-block-name">All blocks</span><span class="rl-block-n">' + done + ' / ' + all.length + '</span></button></li>' + names.map(function(c) {
+            var p = Math.round(100 * cats[c].d / cats[c].n);
+            return '<li><button type="button" class="rl-block' + (state.block == c ? ' is-on' : '') + '" data-block="' + esc(c) + '"><span class="rl-block-name">' + esc(c) + '</span><span class="rl-block-n">' + cats[c].d + ' / ' + cats[c].n + '</span><span class="rl-mini"><span style="width:' + p + '%"></span></span></button></li>';
+        }).join("");
+    }
+
+    /* table */
+    var COLS = [
+        { k: "cover", label: "", nosort: true },
+        { k: "title", label: "Title" },
+        { k: "creator", label: "Author" },
+        { k: "block", label: "Block" },
+        { k: "status", label: "Status" },
+        { k: "prio", label: "Priority" },
+        { k: "rating", label: "Rating" },
+        { k: "read", label: "Date read" },
+        { k: "shelf", label: "Shelf" }
+    ];
+    function dateNum(s) { var m = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? +m[3] * 10000 + m[1] * 100 + +m[2] : (/^\d{4}/.test(s || "") ? +String(s).slice(0, 4) * 10000 : 0); }
+    function keyOf(r, k) {
+        switch (k) {
+            case "title": return title(r.title).toLowerCase().replace(/^(the|a|an) /, "");
+            case "creator": return sortName(r.creator);
+            case "block": return BLOCKS.indexOf(r.reading_category) == -1 ? 99 : BLOCKS.indexOf(r.reading_category);
+            case "status": return STATUS_RANK[r.reading_status] == null ? 9 : STATUS_RANK[r.reading_status];
+            case "prio": return PRIO_RANK[r.reading_priority] == null ? 9 : PRIO_RANK[r.reading_priority];
+            case "rating": return r.rating ? -(+r.rating) : 9;
+            case "read": return -dateNum(r.date_read);
+            case "shelf": return (r.shelf_location || "~").toLowerCase();
+        }
+        return "";
+    }
+    function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+    function rows() {
+        var q = state.q.toLowerCase();
+        var list = inCycle().filter(function(r) {
+            if (state.block && (r.reading_category || "Uncategorised") != state.block) { return false; }
+            if (state.status && r.reading_status != state.status) { return false; }
+            if (state.prio && (state.prio == "None" ? r.reading_priority : r.reading_priority != state.prio)) { return false; }
+            if (q && (title(r.title) + " " + authors(r.creator) + " " + r.objectid).toLowerCase().indexOf(q) == -1) { return false; }
+            return true;
+        });
+        var k = state.sort, d = state.dir;
+        list.sort(function(a, b) {
+            var g = state.grouped ? cmp(keyOf(a, "block"), keyOf(b, "block")) : 0;
+            if (g) { return g; }
+            var c = cmp(keyOf(a, k), keyOf(b, k)) * d;
+            return c || cmp(keyOf(a, "block"), keyOf(b, "block")) || cmp(keyOf(a, "creator"), keyOf(b, "creator")) || cmp(keyOf(a, "title"), keyOf(b, "title"));
+        });
+        return list;
+    }
+    function opts(list, val, blank) { return (blank ? '<option value=""></option>' : '') + list.map(function(o){ return '<option' + (o == val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(""); }
+    function renderHead() {
+        $("rl-head").innerHTML = COLS.map(function(c) {
+            if (c.nosort) { return '<th class="rl-c-' + c.k + '"><span class="visually-hidden">Cover</span></th>'; }
+            var on = state.sort == c.k;
+            return '<th class="rl-c-' + c.k + '" aria-sort="' + (on ? (state.dir > 0 ? "ascending" : "descending") : "none") + '"><button type="button" data-sort="' + c.k + '">' + c.label + (on ? ' <span aria-hidden="true">' + (state.dir > 0 ? "&#9650;" : "&#9660;") + '</span>' : '') + '</button></th>';
+        }).join("");
+    }
+    function renderBody() {
+        var list = rows(), h = "", last = null;
+        list.forEach(function(r) {
+            var blk = r.reading_category || "Uncategorised";
+            if (state.grouped && blk != last) { h += '<tr class="rl-group-row"><th colspan="9" scope="colgroup">' + esc(blk) + '</th></tr>'; last = blk; }
+            var url = r.filename ? (/^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename) : "";
+            h += '<tr data-id="' + esc(r.objectid) + '"' + (isRead(r) ? ' class="is-read"' : '') + '>' +
+                '<td class="rl-c-cover" data-label=""><span class="ed-thumb">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + '</span></td>' +
+                '<td class="rl-c-title" data-label="Title"><a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '">' + esc(title(r.title)) + '</a></td>' +
+                '<td class="rl-c-creator" data-label="Author">' + esc(authors(r.creator)) + '</td>' +
+                '<td class="rl-c-block" data-label="Block">' + esc(r.reading_category || "") + '</td>' +
+                '<td class="rl-c-status" data-label="Status"><select class="form-select form-select-sm rl-sel status-' + slug(r.reading_status || "none") + '" data-k="reading_status" aria-label="Status of ' + esc(title(r.title)) + '">' + opts(STATUSES, r.reading_status, true) + '</select></td>' +
+                '<td class="rl-c-prio" data-label="Priority"><select class="form-select form-select-sm rl-sel" data-k="reading_priority" aria-label="Priority of ' + esc(title(r.title)) + '">' + opts(PRIOS, r.reading_priority, true) + '</select></td>' +
+                '<td class="rl-c-rating" data-label="Rating"><select class="form-select form-select-sm rl-sel" data-k="rating" aria-label="Rating of ' + esc(title(r.title)) + '">' + opts(["1", "2", "3", "4", "5"], r.rating, true) + '</select></td>' +
+                '<td class="rl-c-read" data-label="Date read">' + esc(r.date_read || "") + '</td>' +
+                '<td class="rl-c-shelf" data-label="Shelf">' + esc(r.shelf_location || "") + '</td></tr>';
+        });
+        $("rl-body").innerHTML = h || '<tr><td colspan="9" class="tl-none">No books match.</td></tr>';
+        $("rl-count").textContent = list.length + " of " + inCycle().length + " books in " + state.cycle;
+    }
+    function renderDraft() {
+        var n = draftCount(), el = $("rl-draft");
+        el.hidden = !n;
+        if (n) { el.innerHTML = '<strong>' + n + ' unsaved ' + (n == 1 ? 'change' : 'changes') + '</strong> kept in this browser. <a href="' + EDIT_URL + '">Open the record editor to review and save</a>.'; }
+    }
+    function renderAll() { renderTop(); renderHead(); renderBody(); renderDraft(); }
+
+    /* events */
+    $("rl-cycle").addEventListener("change", function(e) { state.cycle = e.target.value; state.block = ""; renderAll(); try { history.replaceState(null, "", "#cycle=" + encodeURIComponent(state.cycle)); } catch (x) {} });
+    $("rl-blocks").addEventListener("click", function(e) { var b = e.target.closest("button"); if (!b) { return; } state.block = b.dataset.block; renderTop(); renderBody(); });
+    $("rl-q").addEventListener("input", function(e) { state.q = e.target.value.trim(); renderBody(); });
+    $("rl-status").addEventListener("change", function(e) { state.status = e.target.value; renderBody(); });
+    $("rl-prio").addEventListener("change", function(e) { state.prio = e.target.value; renderBody(); });
+    $("rl-grouped").addEventListener("change", function(e) { state.grouped = e.target.checked; renderBody(); });
+    $("rl-clear").addEventListener("click", function() { state.q = state.status = state.prio = state.block = ""; $("rl-q").value = ""; $("rl-status").value = ""; $("rl-prio").value = ""; renderTop(); renderBody(); });
+    $("rl-head").addEventListener("click", function(e) {
+        var b = e.target.closest("button"); if (!b) { return; }
+        if (state.sort == b.dataset.sort) { state.dir = -state.dir; } else { state.sort = b.dataset.sort; state.dir = 1; }
+        renderHead(); renderBody();
+    });
+    $("rl-body").addEventListener("change", function(e) {
+        var s = e.target, tr = s.closest("tr"), k = s.dataset.k; if (!k || !tr) { return; }
+        var id = tr.dataset.id, r = cur(base[id]);
+        saveField(id, k, s.value);
+        if (k == "reading_status" && s.value == "Done" && !r.date_read) { saveField(id, "date_read", TODAY_US); }
+        renderTop(); renderBody(); renderDraft();
+    });
+
+    /* start */
+    $("rl-status").innerHTML += STATUSES.map(function(s){ return '<option>' + esc(s) + '</option>'; }).join("");
+    $("rl-prio").innerHTML += PRIOS.map(function(s){ return '<option>' + esc(s) + '</option>'; }).join("") + '<option value="None">No priority</option>';
+    findCycles();
+    var m = location.hash.match(/cycle=([^&]+)/), want = m ? decodeURIComponent(m[1]) : DEFAULT_CYCLE;
+    state.cycle = cycles.indexOf(want) != -1 ? want : (cycles[0] || "");
+    $("rl-cycle").innerHTML = cycles.map(function(c){ return '<option' + (c == state.cycle ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join("");
+    renderAll();
+})();
+</script>
