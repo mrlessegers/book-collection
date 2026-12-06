@@ -44,6 +44,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
     }
     document.getElementById("item-format").innerHTML = itemFormat + ' <span class="item-id">' + record.objectid + '</span>';
     document.getElementById("item-title").innerHTML = cleanTitle;
+    document.getElementById("item-edit").href += "#id=" + encodeURIComponent(record.objectid);
 
     /* byline: authors (linked to browse), year and publisher */
     var byline = [];

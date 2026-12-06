@@ -1,0 +1,688 @@
+---
+# Record editor: edit any book's record, or add a new book, from the browser.
+# It works on the same data as the rest of the site (_data/{{ site.metadata }}.csv).
+#   - Drafts are kept in this browser until you save them.
+#   - "Download CSV" gives you the updated metadata file to upload to GitHub as usual.
+#   - "Save to GitHub" commits the change for you, using a personal access token you paste in.
+# Dropdown choices come from _data/shelf-vocabulary.csv.
+layout: default
+---
+<div class="container py-4 editor-page">
+    {{ content }}
+
+    <div class="ed-bar">
+        <p id="ed-summary" class="ed-summary" aria-live="polite"></p>
+        <div class="ed-bar-actions">
+            <button type="button" id="ed-add" class="btn btn-outline-secondary btn-sm">+ Add a book</button>
+            <button type="button" id="ed-review-btn" class="btn btn-sm ed-primary" disabled>Review &amp; save</button>
+        </div>
+    </div>
+    <p id="ed-banner" class="ed-banner" role="status" hidden></p>
+
+    <div class="ed-layout">
+        <aside class="ed-list-wrap" aria-label="Records">
+            <label class="tl-label" for="ed-search">Find a record</label>
+            <input type="search" id="ed-search" class="form-control form-control-sm" placeholder="Title, author, ID, ISBN&hellip;" autocomplete="off">
+            <label class="tl-label" for="ed-filter">Show</label>
+            <select id="ed-filter" class="form-select form-select-sm">
+                <option value="all">All records</option>
+                <option value="changed">Changed or new</option>
+                <option value="no-subject">Missing subject</option>
+                <option value="no-shelf">Missing shelf location</option>
+                <option value="no-condition">Missing condition</option>
+                <option value="no-acq">Missing acquisition date</option>
+                <option value="no-isbn">Missing ISBN</option>
+                <option value="no-cover">Missing cover image</option>
+            </select>
+            <p id="ed-count" class="ed-count"></p>
+            <ul id="ed-list" class="ed-list list-unstyled"></ul>
+        </aside>
+
+        <section class="ed-form-wrap" aria-label="Edit record">
+            <div id="ed-empty" class="ed-empty">Choose a record on the left to edit it, or add a new book.</div>
+            <form id="ed-form" class="ed-form" autocomplete="off" hidden></form>
+        </section>
+    </div>
+
+    <dialog id="ed-dialog" class="ed-dialog" aria-labelledby="ed-dialog-title">
+        <div class="ed-dialog-head">
+            <h2 id="ed-dialog-title">Review your changes</h2>
+            <button type="button" id="ed-dialog-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <div id="ed-changes" class="ed-changes"></div>
+        <label class="ed-check"><input type="checkbox" id="ed-log" checked> Add an &ldquo;Edited&rdquo; line to each changed record&rsquo;s record history</label>
+
+        <div class="ed-save-grid">
+            <div class="ed-save-card">
+                <h3>Download</h3>
+                <p>Get the updated metadata file and upload it to the <code>_data</code> folder on GitHub, as you do now. Covers of new books go in <code>objects</code>.</p>
+                <button type="button" id="ed-download" class="btn btn-outline-secondary btn-sm">Download CSV</button>
+                <ul id="ed-cover-downloads" class="ed-cover-downloads list-unstyled"></ul>
+            </div>
+            <div class="ed-save-card">
+                <h3>Save to GitHub</h3>
+                <p>Commits the changes straight to the repository, and the site redeploys on its own.</p>
+                <details id="ed-gh-setup">
+                    <summary>Connection</summary>
+                    <label class="tl-label" for="ed-repo">Repository</label>
+                    <input type="text" id="ed-repo" class="form-control form-control-sm" value="mrlessegers/book-collection" spellcheck="false">
+                    <label class="tl-label" for="ed-branch">Branch</label>
+                    <input type="text" id="ed-branch" class="form-control form-control-sm" value="main" spellcheck="false">
+                    <label class="tl-label" for="ed-token">Personal access token</label>
+                    <input type="password" id="ed-token" class="form-control form-control-sm" autocomplete="off" spellcheck="false" placeholder="github_pat_&hellip;">
+                    <label class="ed-check"><input type="checkbox" id="ed-remember"> Remember on this device</label>
+                    <p class="ed-hint">Create a <em>fine-grained</em> token at GitHub &rsaquo; Settings &rsaquo; Developer settings &rsaquo; Personal access tokens: repository access <strong>only book-collection</strong>, permission <strong>Contents: Read and write</strong>, and a short expiry. Don&rsquo;t share it. It stays in this browser and is sent only to GitHub.</p>
+                </details>
+                <button type="button" id="ed-github" class="btn btn-sm ed-primary">Save to GitHub</button>
+            </div>
+        </div>
+        <p id="ed-status" class="ed-status" role="status" aria-live="polite"></p>
+        <div id="ed-conflicts" class="ed-conflicts" hidden></div>
+    </dialog>
+</div>
+
+<script>
+(function() {
+    "use strict";
+    var ALL = {{ site.data[site.metadata] | jsonify }};
+    var VOCAB = {{ site.data.shelf-vocabulary | jsonify }};
+    var CSV_PATH = "_data/{{ site.metadata }}.csv";
+    var COVER_DIR = "{{ '/objects/' | relative_url }}";
+    var ITEM_URL = "{{ '/item.html' | relative_url }}";
+    var STORE = "shelf-editor-v1", CONN = "shelf-editor-conn";
+    var JOIN = "; ";
+
+    /* ---------- helpers ---------- */
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    var NOW = new Date();
+    var TODAY_US = (NOW.getMonth() + 1) + "/" + NOW.getDate() + "/" + NOW.getFullYear();
+    var TODAY_ISO = NOW.getFullYear() + "-" + pad2(NOW.getMonth() + 1) + "-" + pad2(NOW.getDate());
+    function parts(v) { return String(v || "").split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; }); }
+    function cleanTitle(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
+    function plainName(n) {
+        n = n.replace(/\s*\([^)]*\)/, "").trim();
+        var p = n.split(",");
+        return p.length == 2 ? p[1].trim() + " " + p[0].trim() : n;
+    }
+    function creatorLine(v) { return parts(v).map(plainName).join(", "); }
+    function mode(rows, k) {
+        var c = {}, best = "", n = 0;
+        rows.forEach(function(r){ var v = r[k]; if (v) { c[v] = (c[v] || 0) + 1; if (c[v] > n) { n = c[v]; best = v; } } });
+        return best;
+    }
+    function distinct(rows, k, multi) {
+        var seen = {}, out = [];
+        rows.forEach(function(r) {
+            (multi ? parts(r[k]) : [String(r[k] || "").trim()]).forEach(function(v) {
+                if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push(v); }
+            });
+        });
+        return out.sort(function(a, b){ return a.localeCompare(b, undefined, { sensitivity: "base" }); });
+    }
+
+    /* ---------- data ---------- */
+    var FIELDS = ALL.length ? Object.keys(ALL[0]) : [];
+    var REAL = ALL.filter(function(r){ return r.objectid && String(r.objectid).trim(); });
+    var base = {}, order = [];
+    REAL.forEach(function(r){ base[r.objectid] = r; order.push(r.objectid); });
+    var edits = {}, added = {}, addedOrder = [], pushed = {}, covers = {};
+    var currentId = null;
+
+    var vocab = {};
+    VOCAB.forEach(function(v) {
+        if (!v.field || !v.value || /^\(/.test(v.value)) { return; }
+        (vocab[v.field] = vocab[v.field] || []).push({ value: v.value, meaning: v.meaning || "" });
+    });
+    var suggest = {
+        subject: distinct(REAL, "subject", true), subcollection: distinct(REAL, "subcollection"), shelf_location: distinct(REAL, "shelf_location"),
+        mode_acquisition: distinct(REAL, "mode_acquisition"), previous_owner: distinct(REAL, "previous_owner"), reading_list: distinct(REAL, "reading_list"),
+        publisher: distinct(REAL, "publisher"), creator: distinct(REAL.map(function(r){ return { c: parts(r.creator).map(function(n){ return n.replace(/\s*\([^)]*\)/, "").trim(); }).join(";") }; }), "c", true)
+    };
+    var editorName = (mode(REAL, "record_history").match(/\(Created; ([^)]+)\)/) || [0, "A. Mendizabal"])[1];
+
+    function persist() {
+        try { localStorage.setItem(STORE, JSON.stringify({ edits: edits, added: added, addedOrder: addedOrder, pushed: pushed })); } catch (e) {}
+    }
+    function load() {
+        var s = null;
+        try { s = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) {}
+        if (!s) { return; }
+        /* drop anything the live site already shows (the change has been deployed) */
+        Object.keys(s.edits || {}).forEach(function(id) {
+            if (!base[id]) { return; }
+            var e = s.edits[id], keep = {}, any = false;
+            Object.keys(e).forEach(function(k){ if ((base[id][k] || "") !== e[k]) { keep[k] = e[k]; any = true; } });
+            if (any) { edits[id] = keep; }
+        });
+        (s.addedOrder || []).forEach(function(id) { if (!base[id] && s.added && s.added[id]) { added[id] = s.added[id]; addedOrder.push(id); } });
+        Object.keys(s.pushed || {}).forEach(function(id){ if (edits[id] || added[id]) { pushed[id] = s.pushed[id]; } });
+        persist();
+    }
+    function cur(id) {
+        if (added[id]) { return added[id]; }
+        var r = {}; Object.keys(base[id]).forEach(function(k){ r[k] = base[id][k] == null ? "" : String(base[id][k]); });
+        var e = edits[id] || {}; Object.keys(e).forEach(function(k){ r[k] = e[k]; });
+        return r;
+    }
+    function allIds() { return order.concat(addedOrder); }
+    function isChanged(id) { return !!(edits[id] || added[id]); }
+    function isUnsaved(id) { return isChanged(id) && !pushed[id]; }
+    function setVal(id, k, v) {
+        delete pushed[id];
+        if (added[id]) { added[id][k] = v; }
+        else {
+            var b = base[id][k] == null ? "" : String(base[id][k]);
+            edits[id] = edits[id] || {};
+            if (v === b) { delete edits[id][k]; if (!Object.keys(edits[id]).length) { delete edits[id]; } } else { edits[id][k] = v; }
+        }
+        persist();
+    }
+    function fieldChanged(id, k) {
+        if (added[id]) { return false; }
+        return !!(edits[id] && Object.prototype.hasOwnProperty.call(edits[id], k));
+    }
+
+    /* ---------- new book defaults ---------- */
+    function nextId() {
+        var last = order[order.length - 1] || "book_00000", m = last.match(/^(.*?)(\d+)$/), prefix = m ? m[1] : "book_", width = m ? m[2].length : 5, max = 0;
+        allIds().forEach(function(id) { var mm = id.match(/^(.*?)(\d+)$/); if (mm && mm[1] == prefix && +mm[2] > max) { max = +mm[2]; } });
+        var n = String(max + 1); while (n.length < width) { n = "0" + n; }
+        return prefix + n;
+    }
+    function newRecord() {
+        var id = nextId(), r = {};
+        FIELDS.forEach(function(k){ r[k] = ""; });
+        r.objectid = id; r.filename = id + ".jpg";
+        ["type", "format", "rights", "subcollection", "mode_acquisition", "previous_owner", "disposition", "reading_status", "reading_list", "shelf_location"].forEach(function(k){ if (k in r) { r[k] = mode(REAL, k); } });
+        if ("date_shelved" in r) { r.date_shelved = TODAY_US; }
+        if ("record_history" in r) { r.record_history = TODAY_ISO + " (Created; " + editorName + ")"; }
+        added[id] = r; addedOrder.push(id); persist();
+        return id;
+    }
+
+    /* ---------- validation ---------- */
+    function isbnOk(d) {
+        var i, s = 0;
+        if (/^\d{13}$/.test(d)) { for (i = 0; i < 13; i++) { s += +d[i] * (i % 2 ? 3 : 1); } return s % 10 == 0; }
+        if (/^\d{9}[\dXx]$/.test(d)) { for (i = 0; i < 10; i++) { s += (10 - i) * (/x/i.test(d[i]) ? 10 : +d[i]); } return s % 11 == 0; }
+        return false;
+    }
+    var DATEFIELDS = ["date_shelved", "date_read", "date_acquisition"];
+    /* returns "" (fine), "w:..." (warning) or "i:..." (information) */
+    function check(k, v, rec) {
+        v = v || "";
+        if (k == "title" && !v.trim()) { return "w:A title is required."; }
+        if (k == "isbn" && v) {
+            var d = v.replace(/[-\s]/g, "");
+            if (/^B0[A-Z0-9]{8}$/.test(d)) { return "i:That looks like an Amazon code, not an ISBN. Fine if the book has no ISBN."; }
+            if (!/^\d{9}[\dXx]$|^\d{13}$/.test(d)) { return "w:An ISBN has 10 or 13 digits."; }
+            if (!isbnOk(d)) { return "w:This ISBN fails its check digit, so a digit may be wrong."; }
+            if (/[-\s]/.test(v)) { return "w:Remove hyphens and spaces; the catalog stores digits only."; }
+        }
+        if (k == "date" && v && !/\d{3}/.test(v)) { return "w:Use a year such as 1997, or a decade such as 1990s."; }
+        if (k == "target_year" && v && !/^\d{4}$/.test(v)) { return "w:Use a four-digit year, e.g. 2027."; }
+        if (k == "rating" && v && !/^[1-5]$/.test(v)) { return "w:Use a whole number from 1 to 5."; }
+        if (DATEFIELDS.indexOf(k) != -1 && v && !/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}(-\d{2}-\d{2})?|\d{4}s)$/.test(v)) { return "w:Use M/D/YYYY (like 12/5/2026), a year, or a decade like 1990s."; }
+        if (k == "creator" && v) {
+            var bad = parts(v).filter(function(n){ return n.replace(/\s*\([^)]*\)/, "").indexOf(",") == -1 && !/^various/i.test(n); });
+            if (bad.length) { return "w:Write names as Last, First. Check: " + bad.join("; "); }
+        }
+        if (k == "shelf_location" && v && suggest.shelf_location.indexOf(v) == -1) { return "i:A new location. It will appear on the Shelves page once saved."; }
+        if ((k == "isbn" || k == "title") && v && rec && added[rec.objectid]) {
+            var key = k == "isbn" ? v.replace(/[-\s]/g, "") : cleanTitle(v).toLowerCase();
+            var dup = REAL.concat(addedOrder.filter(function(i){ return i != rec.objectid; }).map(function(i){ return added[i]; })).filter(function(o) {
+                var ov = k == "isbn" ? String(o.isbn || "").replace(/[-\s]/g, "") : cleanTitle(o.title).toLowerCase();
+                return ov && ov == key;
+            })[0];
+            if (dup) { return "w:Already in the catalog as " + dup.objectid + ": " + cleanTitle(dup.title); }
+        }
+        return "";
+    }
+    function normalize(k, v, multiline) {
+        v = String(v);
+        if (!multiline) { v = v.replace(/\s*[\r\n]+\s*/g, " "); }
+        v = v.replace(/[ \t]{2,}/g, " ").trim();
+        if (k == "isbn") { v = v.replace(/[-\s]/g, ""); }
+        if (k == "creator" || k == "subject" || k == "condition") { v = parts(v).join(JOIN); }
+        return v;
+    }
+
+    /* ---------- the form ---------- */
+    var GROUPS = [
+        { title: "The book", fields: [
+            { k: "title", label: "Title", type: "text", hint: "As catalogued, e.g. “The society of the spectacle.”" },
+            { k: "creator", label: "Creator(s)", type: "creator", hint: "Last, First, with a role in brackets if not the author: Miller, A.V. (trans.). Separate people with a semicolon." },
+            { k: "publisher", label: "Publisher", type: "combo" },
+            { k: "date", label: "Year published", type: "text", short: true, hint: "Of your copy&rsquo;s edition. Use a decade such as 1990s if unsure." },
+            { k: "isbn", label: "ISBN", type: "text", short: true, mono: true, hint: "Digits only." },
+            { k: "subject", label: "Subjects", type: "tags", hint: "Pick as many as apply. Subject pages are made from these." },
+            { k: "subcollection", label: "Collection", type: "combo" }
+        ] },
+        { title: "On the shelf", fields: [
+            { k: "shelf_location", label: "Shelf location", type: "combo", mono: true, hint: "Place - Bookcase - Level, e.g. Sikatuna - Ref Shelf - Level 1. Level 1 is the lowest." },
+            { k: "date_shelved", label: "Date shelved", type: "date", short: true },
+            { k: "condition", label: "Condition", type: "checks" },
+            { k: "disposition", label: "Disposition", type: "select" }
+        ] },
+        { title: "Reading", fields: [
+            { k: "reading_status", label: "Reading status", type: "select" },
+            { k: "reading_priority", label: "Priority", type: "select" },
+            { k: "target_year", label: "Target year", type: "text", short: true, mono: true },
+            { k: "reading_list", label: "Reading list", type: "combo" },
+            { k: "date_read", label: "Date read", type: "date", short: true },
+            { k: "rating", label: "Rating (1&ndash;5)", type: "rating", short: true },
+            { k: "review", label: "Review", type: "textarea", hint: "A short note on the book." }
+        ] },
+        { title: "Acquisition", fields: [
+            { k: "date_acquisition", label: "Date acquired", type: "date", short: true, hint: "A date, or a decade such as 1990s." },
+            { k: "mode_acquisition", label: "How acquired", type: "combo" },
+            { k: "previous_owner", label: "Previous owner(s)", type: "combo" }
+        ] },
+        { title: "Record", fields: [
+            { k: "filename", label: "Cover image file", type: "text", mono: true, hint: "The file in the objects folder." },
+            { k: "rights", label: "Rights statement", type: "textarea" },
+            { k: "record_history", label: "Record history", type: "text", mono: true },
+            { k: "notes", label: "Notes", type: "textarea" }
+        ] }
+    ];
+    var KNOWN = ["objectid"];
+    GROUPS.forEach(function(g){ g.fields.forEach(function(f){ KNOWN.push(f.k); }); });
+    var OTHER = FIELDS.filter(function(k){ return KNOWN.indexOf(k) == -1; });
+
+    function coverUrl(id, rec) {
+        if (covers[id]) { return covers[id].url; }
+        return rec.filename ? (/^https?:|\//.test(rec.filename) ? rec.filename : COVER_DIR + rec.filename) : "";
+    }
+    function control(f, rec) {
+        var k = f.k, v = rec[k] || "", idAttr = "f-" + k, cls = "form-control" + (f.mono ? " ed-mono" : "");
+        switch (f.type) {
+            case "textarea": return '<textarea id="' + idAttr + '" class="' + cls + '" data-k="' + k + '" rows="' + (k == "review" ? 5 : 3) + '">' + esc(v) + '</textarea>';
+            case "select":
+                var opts = vocab[k] || [], has = !v || opts.some(function(o){ return o.value == v; });
+                return '<select id="' + idAttr + '" class="form-select" data-k="' + k + '"><option value=""></option>' +
+                    opts.map(function(o){ return '<option value="' + esc(o.value) + '"' + (o.value == v ? ' selected' : '') + ' title="' + esc(o.meaning) + '">' + esc(o.value) + '</option>'; }).join("") +
+                    (has ? '' : '<option value="' + esc(v) + '" selected>' + esc(v) + ' (current)</option>') + '</select>';
+            case "rating":
+                return '<select id="' + idAttr + '" class="form-select" data-k="' + k + '"><option value=""></option>' + [1, 2, 3, 4, 5].map(function(n){ return '<option' + (String(n) == v ? ' selected' : '') + '>' + n + '</option>'; }).join("") + '</select>';
+            case "combo":
+                return '<input type="text" id="' + idAttr + '" class="' + cls + '" data-k="' + k + '" list="dl-' + k + '" value="' + esc(v) + '">' +
+                    '<datalist id="dl-' + k + '">' + (suggest[k] || []).map(function(s){ return '<option value="' + esc(s) + '">'; }).join("") + '</datalist>';
+            case "date":
+                return '<span class="ed-inline"><input type="text" id="' + idAttr + '" class="' + cls + '" data-k="' + k + '" value="' + esc(v) + '" placeholder="M/D/YYYY"><button type="button" class="btn btn-outline-secondary btn-sm" data-today="' + k + '">Today</button></span>';
+            case "checks":
+                var all = (vocab[k] || []).map(function(o){ return o.value; }), have = parts(v);
+                have.forEach(function(h){ if (all.indexOf(h) == -1) { all.push(h); } });
+                return '<div class="ed-checks" data-checks="' + k + '">' + all.map(function(o) {
+                    var m = (vocab[k] || []).filter(function(x){ return x.value == o; })[0];
+                    return '<label title="' + esc(m ? m.meaning : "") + '"><input type="checkbox" value="' + esc(o) + '"' + (have.indexOf(o) != -1 ? ' checked' : '') + '> ' + esc(o) + '</label>';
+                }).join("") + '</div>';
+            case "tags":
+                return '<div class="ed-tags" data-tags="' + k + '">' + parts(v).map(function(t){ return '<span class="ed-tag">' + esc(t) + '<button type="button" data-remove="' + esc(t) + '" aria-label="Remove ' + esc(t) + '">&times;</button></span>'; }).join("") +
+                    '<input type="text" id="' + idAttr + '" class="ed-tag-input" list="dl-' + k + '" placeholder="Add a subject&hellip;" aria-label="Add a subject"></div>' +
+                    '<datalist id="dl-' + k + '">' + (suggest[k] || []).map(function(s){ return '<option value="' + esc(s) + '">'; }).join("") + '</datalist>';
+            case "creator":
+                return '<textarea id="' + idAttr + '" class="' + cls + '" data-k="' + k + '" rows="2" spellcheck="false">' + esc(v) + '</textarea>' +
+                    '<div class="ed-inline ed-addcreator"><input type="text" id="ed-creator-add" class="form-control form-control-sm" list="dl-creator" placeholder="Add an existing creator&hellip;" aria-label="Add an existing creator"><button type="button" class="btn btn-outline-secondary btn-sm" data-add-creator>Add</button></div>' +
+                    '<datalist id="dl-creator">' + (suggest.creator || []).map(function(s){ return '<option value="' + esc(s) + '">'; }).join("") + '</datalist>' +
+                    '<p class="ed-byline" id="ed-byline"></p>';
+            default:
+                return '<input type="text" id="' + idAttr + '" class="' + cls + '" data-k="' + k + '" value="' + esc(v) + '">';
+        }
+    }
+    function fieldHtml(f, rec) {
+        return '<div class="ed-field' + (f.short ? ' is-short' : '') + '" data-field="' + f.k + '"><div class="ed-label-row"><label for="f-' + f.k + '">' + f.label + '</label>' +
+            '<button type="button" class="ed-revert" data-revert="' + f.k + '" hidden>&#8634; Revert</button></div>' + control(f, rec) +
+            (f.hint ? '<p class="ed-hint">' + f.hint + '</p>' : '') + '<p class="ed-msg" data-msg="' + f.k + '"></p></div>';
+    }
+    function renderForm(id) {
+        var rec = cur(id), isNew = !!added[id], form = $("ed-form"), url = coverUrl(id, rec);
+        var h = '<header class="ed-form-head"><div class="ed-cover">' + (url ? '<img src="' + esc(url) + '" alt="" id="ed-cover-img" onerror="this.style.display=\'none\'">' : '') + '</div>' +
+            '<div class="ed-form-title"><p class="eyebrow">' + (isNew ? 'New book' : 'Editing') + ' <span class="item-id">' + esc(id) + '</span></p><h2 id="ed-title-live">' + esc(cleanTitle(rec.title) || "Untitled") + '</h2>' +
+            '<div class="ed-form-links">' + (isNew ? '<button type="button" class="ed-link" data-discard>Discard this new book</button>' : '<a href="' + ITEM_URL + '?id=' + encodeURIComponent(id) + '">View record page &rarr;</a>') +
+            '<label class="ed-file"><span class="btn btn-outline-secondary btn-sm">' + (covers[id] ? 'Change cover image' : 'Choose cover image') + '</span><input type="file" accept="image/*" id="ed-cover-file" hidden></label></div>' +
+            '<p class="ed-hint" id="ed-cover-note">' + (covers[id] ? 'Cover chosen: it will be saved as <code>' + esc(rec.filename) + '</code>.' : (isNew ? 'Optional. A photo or scan of the cover. It is resized and saved as <code>' + esc(rec.filename) + '</code>.' : '')) + '</p></div></header>';
+        GROUPS.forEach(function(g) {
+            h += '<fieldset class="ed-group"><legend>' + g.title + '</legend><div class="ed-fields">' + g.fields.filter(function(f){ return FIELDS.indexOf(f.k) != -1; }).map(function(f){ return fieldHtml(f, rec); }).join("") + '</div></fieldset>';
+        });
+        if (OTHER.length) {
+            h += '<details class="ed-group ed-other"><summary>Other fields</summary><div class="ed-fields">' + OTHER.map(function(k) {
+                return fieldHtml({ k: k, label: k.replace(/_/g, " "), type: "text", mono: true }, rec);
+            }).join("") + '</div></details>';
+        }
+        form.innerHTML = h; form.hidden = false; $("ed-empty").hidden = true;
+        refreshForm();
+    }
+    function refreshForm() {
+        if (!currentId) { return; }
+        var rec = cur(currentId);
+        FIELDS.forEach(function(k) {
+            var m = document.querySelector('[data-msg="' + k + '"]'), rv = document.querySelector('[data-revert="' + k + '"]');
+            if (m) { var c = check(k, rec[k], rec); m.className = "ed-msg" + (c ? (c.charAt(0) == "w" ? " is-warn" : " is-info") : ""); m.textContent = c.slice(2); }
+            if (rv) { rv.hidden = !fieldChanged(currentId, k); }
+            var fw = document.querySelector('.ed-field[data-field="' + k + '"]'); if (fw) { fw.classList.toggle("is-changed", fieldChanged(currentId, k) || (!!added[currentId] && !!rec[k] && false)); }
+        });
+        var t = $("ed-title-live"); if (t) { t.textContent = cleanTitle(rec.title) || "Untitled"; }
+        var b = $("ed-byline"); if (b) { b.textContent = rec.creator ? "Shown as: " + creatorLine(rec.creator) : ""; }
+        updateSummary(); renderList();
+    }
+
+    /* ---------- the list ---------- */
+    var FILTERS = {
+        all: function(){ return true; },
+        changed: function(id){ return isChanged(id); },
+        "no-subject": function(id, r){ return !parts(r.subject).length; },
+        "no-shelf": function(id, r){ return !r.shelf_location; },
+        "no-condition": function(id, r){ return !r.condition; },
+        "no-acq": function(id, r){ return !r.date_acquisition; },
+        "no-isbn": function(id, r){ return !r.isbn; },
+        "no-cover": function(id, r){ return !r.filename; }
+    };
+    var listTimer = null;
+    function renderList() {
+        var q = $("ed-search").value.trim().toLowerCase(), f = FILTERS[$("ed-filter").value], shown = 0, h = "";
+        var ids = addedOrder.slice().reverse().concat(order);
+        ids.forEach(function(id) {
+            var r = cur(id);
+            if (!f(id, r)) { return; }
+            if (q && [id, r.title, r.creator, creatorLine(r.creator), r.isbn, r.publisher].join(" ").toLowerCase().indexOf(q) == -1) { return; }
+            shown++;
+            var url = coverUrl(id, r);
+            h += '<li><button type="button" class="ed-item' + (id == currentId ? ' is-current' : '') + '" data-id="' + esc(id) + '">' +
+                '<span class="ed-thumb">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + '</span>' +
+                '<span class="ed-item-text"><span class="ed-item-title">' + esc(cleanTitle(r.title) || "Untitled") + '</span><span class="ed-item-meta">' + esc(creatorLine(r.creator)) + ' <span class="ed-item-id">' + esc(id) + '</span></span></span>' +
+                (added[id] ? '<span class="ed-flag is-new">New</span>' : (isChanged(id) ? '<span class="ed-flag' + (pushed[id] ? ' is-saved' : '') + '">' + (pushed[id] ? 'Saved' : 'Edited') + '</span>' : '')) + '</button></li>';
+        });
+        $("ed-list").innerHTML = h || '<li class="tl-none">No records match.</li>';
+        $("ed-count").textContent = shown + " of " + allIds().length + " records";
+    }
+    function updateSummary() {
+        var n = allIds().filter(isUnsaved).length, a = addedOrder.length, e = Object.keys(edits).length;
+        $("ed-summary").innerHTML = '<strong>' + allIds().length + '</strong> books' + (n ? ' &middot; <strong>' + n + '</strong> unsaved ' + (n == 1 ? 'change' : 'changes') + ' (' + e + ' edited, ' + a + ' new)' : ' &middot; no unsaved changes');
+        $("ed-review-btn").disabled = !isChanged || !Object.keys(edits).length && !addedOrder.length;
+    }
+    function select(id) {
+        currentId = id; renderForm(id); renderList();
+        history.replaceState(null, "", "#id=" + encodeURIComponent(id));
+    }
+
+    /* ---------- form events ---------- */
+    var form = $("ed-form");
+    function writeField(k, raw, multiline) { var v = normalize(k, raw, multiline); setVal(currentId, k, v); return v; }
+    form.addEventListener("input", function(e) {
+        var t = e.target, k = t.dataset && t.dataset.k;
+        if (!k) { return; }
+        setVal(currentId, k, t.value);
+        if (k == "title" || k == "creator" || k == "isbn") { refreshForm(); } else { clearTimeout(listTimer); listTimer = setTimeout(refreshForm, 120); }
+    });
+    form.addEventListener("change", function(e) {
+        var t = e.target, k = t.dataset && t.dataset.k;
+        if (k) {
+            var v = writeField(k, t.value, t.tagName == "TEXTAREA");
+            if (t.value !== v) { t.value = v; }
+            refreshForm(); return;
+        }
+        if (t.closest && t.closest("[data-checks]")) {
+            var key = t.closest("[data-checks]").dataset.checks, vals = [];
+            t.closest("[data-checks]").querySelectorAll("input:checked").forEach(function(c){ vals.push(c.value); });
+            setVal(currentId, key, vals.join(JOIN)); refreshForm(); return;
+        }
+        if (t.id == "ed-cover-file" && t.files && t.files[0]) { chooseCover(t.files[0]); }
+    });
+    form.addEventListener("keydown", function(e) {
+        if (e.key == "Enter" && e.target.classList.contains("ed-tag-input")) { e.preventDefault(); addTag(e.target); }
+        if (e.key == "Enter" && e.target.id == "ed-creator-add") { e.preventDefault(); addCreator(); }
+    });
+    form.addEventListener("focusout", function(e) {
+        if (e.target.classList && e.target.classList.contains("ed-tag-input") && e.target.value.trim()) { addTag(e.target); }
+    });
+    form.addEventListener("click", function(e) {
+        var t = e.target.closest("button"); if (!t) { return; }
+        if (t.dataset.today) { var inp = $("f-" + t.dataset.today); inp.value = TODAY_US; setVal(currentId, t.dataset.today, TODAY_US); refreshForm(); }
+        else if (t.dataset.revert) { var k = t.dataset.revert; if (edits[currentId]) { delete edits[currentId][k]; if (!Object.keys(edits[currentId]).length) { delete edits[currentId]; } persist(); } renderForm(currentId); }
+        else if (t.dataset.remove !== undefined && t.closest("[data-tags]")) {
+            var key = t.closest("[data-tags]").dataset.tags, rec = cur(currentId);
+            setVal(currentId, key, parts(rec[key]).filter(function(x){ return x != t.dataset.remove; }).join(JOIN)); renderForm(currentId);
+        }
+        else if (t.hasAttribute("data-add-creator")) { addCreator(); }
+        else if (t.hasAttribute("data-discard")) {
+            if (window.confirm("Discard this new book? Nothing has been saved for it yet.")) { discardNew(currentId); }
+        }
+    });
+    function addTag(input) {
+        var val = input.value.replace(/;/g, ",").split(",").map(function(s){ return s.trim(); }).filter(function(s){ return s; }), key = input.closest("[data-tags]").dataset.tags;
+        if (!val.length) { return; }
+        var have = parts(cur(currentId)[key]);
+        val.forEach(function(v) {
+            var match = suggest[key].filter(function(s){ return s.toLowerCase() == v.toLowerCase(); })[0] || v;
+            if (have.map(function(h){ return h.toLowerCase(); }).indexOf(match.toLowerCase()) == -1) { have.push(match); }
+        });
+        setVal(currentId, key, have.join(JOIN)); renderForm(currentId);
+        var again = document.querySelector('[data-tags="' + key + '"] .ed-tag-input'); if (again) { again.focus(); }
+    }
+    function addCreator() {
+        var inp = $("ed-creator-add"), v = inp.value.trim(); if (!v) { return; }
+        var have = parts(cur(currentId).creator);
+        if (have.indexOf(v) == -1) { have.push(v); }
+        setVal(currentId, "creator", have.join(JOIN)); $("f-creator").value = have.join(JOIN); inp.value = ""; refreshForm();
+    }
+    function discardNew(id) {
+        delete added[id]; delete covers[id]; addedOrder = addedOrder.filter(function(x){ return x != id; }); persist();
+        currentId = null; form.hidden = true; $("ed-empty").hidden = false; history.replaceState(null, "", location.pathname + location.search);
+        updateSummary(); renderList();
+    }
+    /* cover: shrink big photos, keep JPEG */
+    function chooseCover(file) {
+        var id = currentId, rec = cur(id), img = new Image(), src = URL.createObjectURL(file);
+        img.onload = function() {
+            var max = 1100, s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+            c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+            var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+            c.toBlob(function(blob) {
+                var name = (rec.filename || id + ".jpg").replace(/\.[^.]+$/, "") + ".jpg";
+                if (!rec.filename || rec.filename.toLowerCase() != name.toLowerCase()) { setVal(id, "filename", name); }
+                if (covers[id]) { URL.revokeObjectURL(covers[id].url); }
+                covers[id] = { blob: blob, name: name, url: URL.createObjectURL(blob) };
+                URL.revokeObjectURL(src);
+                renderForm(id);
+            }, "image/jpeg", 0.86);
+        };
+        img.onerror = function(){ $("ed-cover-note").textContent = "That file could not be read as an image."; };
+        img.src = src;
+    }
+
+    /* ---------- CSV in and out ---------- */
+    function parseCSV(text) {
+        var rows = [], row = [], f = "", q = false, i = 0, c;
+        if (text.charCodeAt(0) == 0xFEFF) { text = text.slice(1); }
+        for (; i < text.length; i++) {
+            c = text[i];
+            if (q) { if (c == '"') { if (text[i + 1] == '"') { f += '"'; i++; } else { q = false; } } else { f += c; } }
+            else if (c == '"') { q = true; }
+            else if (c == ",") { row.push(f); f = ""; }
+            else if (c == "\n" || c == "\r") { if (c == "\r" && text[i + 1] == "\n") { i++; } row.push(f); f = ""; rows.push(row); row = []; }
+            else { f += c; }
+        }
+        if (f !== "" || row.length) { row.push(f); rows.push(row); }
+        return rows;
+    }
+    function csvCell(v) { v = v == null ? "" : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    function toCSV(header, rows, bom, eol) {
+        return (bom ? "﻿" : "") + [header.map(csvCell).join(",")].concat(rows.map(function(r){ return header.map(function(h){ return csvCell(r[h]); }).join(","); })).join(eol) + eol;
+    }
+    function editsFor(id, log) {
+        var e = Object.assign({}, edits[id] || {});
+        var keys = Object.keys(e).filter(function(k){ return k != "record_history"; });
+        if (log && keys.length && FIELDS.indexOf("record_history") != -1) {
+            var h = e.record_history !== undefined ? e.record_history : (base[id].record_history || "");
+            if (h.indexOf(TODAY_ISO + " (Edited") == -1) { e.record_history = (h ? h + " | " : "") + TODAY_ISO + " (Edited; " + editorName + ")"; }
+        }
+        return e;
+    }
+    /* apply drafts to a list of row objects: the site's own data for Download, the live file for Save to GitHub */
+    function applyChanges(rows, header, log, checkRemote) {
+        var out = rows.map(function(r){ return Object.assign({}, r); }), idx = {}, conflicts = [];
+        out.forEach(function(r, i){ if (r.objectid) { idx[r.objectid] = i; } });
+        Object.keys(edits).forEach(function(id) {
+            var i = idx[id];
+            if (i == null) { conflicts.push({ id: id, text: id + " is not in the file on GitHub any more." }); return; }
+            var e = editsFor(id, log);
+            Object.keys(e).forEach(function(k) {
+                if (header.indexOf(k) == -1) { return; }
+                var rv = out[i][k] == null ? "" : out[i][k], bv = base[id][k] == null ? "" : String(base[id][k]);
+                if (checkRemote && rv !== bv && rv !== e[k] && k != "record_history") { conflicts.push({ id: id, text: id + " &middot; " + k + ": the file now says &ldquo;" + esc(rv) + "&rdquo; (the site showed &ldquo;" + esc(bv) + "&rdquo;); your edit is &ldquo;" + esc(e[k]) + "&rdquo;." }); }
+                out[i][k] = e[k];
+            });
+        });
+        var last = -1; out.forEach(function(r, i){ if (r.objectid) { last = i; } });
+        var fresh = [];
+        addedOrder.forEach(function(id) {
+            if (idx[id] != null) { conflicts.push({ id: id, text: id + " already exists in the file on GitHub; reload this page to get a fresh number." }); return; }
+            var r = {}; header.forEach(function(h){ r[h] = added[id][h] == null ? "" : added[id][h]; }); fresh.push(r);
+        });
+        Array.prototype.splice.apply(out, [last + 1, 0].concat(fresh));
+        return { rows: out, conflicts: conflicts };
+    }
+
+    /* ---------- review dialog ---------- */
+    var dlg = $("ed-dialog");
+    function openDialog() { if (dlg.showModal) { dlg.showModal(); } else { dlg.setAttribute("open", ""); } }
+    function closeDialog() { if (dlg.close) { dlg.close(); } else { dlg.removeAttribute("open"); } }
+    function renderReview() {
+        var h = "", n = 0;
+        addedOrder.forEach(function(id) {
+            var r = added[id]; n++;
+            h += '<section class="ed-change is-new"><h3><span class="ed-flag is-new">New</span> ' + esc(cleanTitle(r.title) || "Untitled") + ' <span class="ed-item-id">' + esc(id) + '</span></h3><p>' + esc(creatorLine(r.creator)) + (r.shelf_location ? ' &middot; ' + esc(r.shelf_location) : '') + (covers[id] ? ' &middot; with cover image' : ' &middot; no cover image yet') + '</p>' +
+                (check("title", r.title, r) ? '<p class="ed-msg is-warn">' + esc(check("title", r.title, r).slice(2)) + '</p>' : '') + '<button type="button" class="ed-link" data-open="' + esc(id) + '">Open</button></section>';
+        });
+        Object.keys(edits).forEach(function(id) {
+            n++;
+            var e = edits[id];
+            h += '<section class="ed-change"><h3><span class="ed-flag' + (pushed[id] ? ' is-saved' : '') + '">' + (pushed[id] ? 'Saved' : 'Edited') + '</span> ' + esc(cleanTitle(base[id].title)) + ' <span class="ed-item-id">' + esc(id) + '</span></h3><table class="ed-diff"><tbody>' +
+                Object.keys(e).map(function(k) {
+                    return '<tr><th scope="row">' + esc(k.replace(/_/g, " ")) + '</th><td class="ed-old">' + (base[id][k] ? esc(base[id][k]) : '<em>empty</em>') + '</td><td class="ed-new">' + (e[k] ? esc(e[k]) : '<em>empty</em>') + '</td></tr>';
+                }).join("") + '</tbody></table><button type="button" class="ed-link" data-open="' + esc(id) + '">Open</button> <button type="button" class="ed-link" data-drop="' + esc(id) + '">Discard these edits</button></section>';
+        });
+        $("ed-changes").innerHTML = h || '<p>No changes yet.</p>';
+        var dl = ""; addedOrder.concat(Object.keys(edits)).forEach(function(id){ if (covers[id]) { dl += '<li><a href="' + covers[id].url + '" download="' + esc(covers[id].name) + '">Download cover ' + esc(covers[id].name) + '</a></li>'; } });
+        $("ed-cover-downloads").innerHTML = dl;
+        $("ed-conflicts").hidden = true; $("ed-status").textContent = "";
+        return n;
+    }
+    $("ed-changes").addEventListener("click", function(e) {
+        var b = e.target.closest("button"); if (!b) { return; }
+        if (b.dataset.open) { closeDialog(); select(b.dataset.open); }
+        if (b.dataset.drop) { delete edits[b.dataset.drop]; delete pushed[b.dataset.drop]; persist(); if (currentId == b.dataset.drop) { renderForm(currentId); } renderReview(); updateSummary(); renderList(); }
+    });
+    $("ed-review-btn").addEventListener("click", function(){ renderReview(); openDialog(); });
+    $("ed-dialog-close").addEventListener("click", closeDialog);
+    function downloadFile(name, text, type) {
+        var a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: type || "text/csv;charset=utf-8" }));
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    }
+    function invalidRecords() {
+        var bad = [];
+        addedOrder.concat(Object.keys(edits)).forEach(function(id){ if (!(cur(id).title || "").trim()) { bad.push(id); } });
+        return bad;
+    }
+    $("ed-download").addEventListener("click", function() {
+        var bad = invalidRecords();
+        if (bad.length) { $("ed-status").textContent = "Add a title to " + bad.join(", ") + " first."; return; }
+        var res = applyChanges(ALL, FIELDS, $("ed-log").checked, false);
+        downloadFile("{{ site.metadata }}.csv", toCSV(FIELDS, res.rows, false, "\r\n"));
+        $("ed-status").textContent = "Downloaded. Upload it to the _data folder on GitHub, replacing the old file" + (Object.keys(covers).length ? ", then add the cover images to the objects folder." : ".");
+    });
+
+    /* ---------- save straight to GitHub ---------- */
+    function b64FromBytes(bytes) { var s = "", i; for (i = 0; i < bytes.length; i += 0x8000) { s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); } return btoa(s); }
+    function bytesFromB64(b) { var s = atob(b.replace(/\s/g, "")), a = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) { a[i] = s.charCodeAt(i); } return a; }
+    function conn() { return { repo: $("ed-repo").value.trim(), branch: $("ed-branch").value.trim() || "main", token: $("ed-token").value.trim() }; }
+    function gh(c, path, opts) {
+        opts = opts || {};
+        return fetch("https://api.github.com/repos/" + c.repo + path, { method: opts.method || "GET", headers: { "Authorization": "Bearer " + c.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, body: opts.body ? JSON.stringify(opts.body) : undefined })
+            .then(function(r) {
+                if (r.status == 404 && opts.allow404) { return null; }
+                if (!r.ok) { return r.json().catch(function(){ return {}; }).then(function(j) { var err = new Error(r.status == 401 ? "GitHub did not accept the token (401). Check it hasn't expired." : r.status == 403 ? "GitHub refused (403). The token needs Contents: Read and write on this repository." : r.status == 404 ? "Repository or file not found (404). Check the repository name and the token's access." : r.status == 409 || r.status == 422 ? "The file changed on GitHub while saving (" + r.status + "). Try again." : "GitHub error " + r.status + (j.message ? ": " + j.message : "")); err.status = r.status; throw err; }); }
+                return r.json();
+            });
+    }
+    function say(msg) { $("ed-status").textContent = msg; }
+    function readRemoteFile(c, path) {
+        return gh(c, "/contents/" + path + "?ref=" + encodeURIComponent(c.branch)).then(function(j) {
+            if (j.content) { return { sha: j.sha, bytes: bytesFromB64(j.content) }; }
+            return gh(c, "/git/blobs/" + j.sha).then(function(b){ return { sha: j.sha, bytes: bytesFromB64(b.content) }; });
+        });
+    }
+    var saving = false;
+    function saveToGitHub(force) {
+        if (saving) { return; }
+        var c = conn(), bad = invalidRecords();
+        if (bad.length) { say("Add a title to " + bad.join(", ") + " first."); return; }
+        if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) { say("Enter the repository as owner/name."); $("ed-gh-setup").open = true; return; }
+        if (!c.token) { say("Paste a personal access token under Connection first."); $("ed-gh-setup").open = true; return; }
+        try { if ($("ed-remember").checked) { localStorage.setItem(CONN, JSON.stringify(c)); } else { localStorage.removeItem(CONN); } } catch (e) {}
+        saving = true; $("ed-github").disabled = true; $("ed-conflicts").hidden = true;
+        var log = $("ed-log").checked, ids = Object.keys(edits).concat(addedOrder), nNew = addedOrder.length, nEd = Object.keys(edits).length;
+        say("Reading the current file from GitHub…");
+        readRemoteFile(c, CSV_PATH).then(function(file) {
+            var rows = parseCSV(new TextDecoder("utf-8").decode(file.bytes)), header = rows[0], hasBom = file.bytes[0] == 0xEF && file.bytes[1] == 0xBB, eol = new TextDecoder("utf-8").decode(file.bytes.subarray(0, 4000)).indexOf("\r\n") != -1 ? "\r\n" : "\n";
+            var objs = rows.slice(1).map(function(r) { var o = {}; header.forEach(function(h, i){ o[h] = r[i] == null ? "" : r[i]; }); return o; });
+            var res = applyChanges(objs, header, log, true);
+            if (res.conflicts.length && !force) {
+                var el = $("ed-conflicts"); el.hidden = false;
+                el.innerHTML = '<p><strong>The file on GitHub has changed since this page loaded.</strong> Nothing was saved.</p><ul>' + res.conflicts.map(function(x){ return '<li>' + x.text + '</li>'; }).join("") + '</ul><button type="button" class="btn btn-outline-secondary btn-sm" id="ed-force">Save anyway (use my edits)</button>';
+                $("ed-force").addEventListener("click", function(){ saveToGitHub(true); });
+                say(""); throw { handled: true };
+            }
+            if (res.conflicts.some(function(x){ return /already exists|not in the file/.test(x.text); })) { say("Can't save: " + res.conflicts.map(function(x){ return x.text.replace(/&[a-z]+;/g, ""); }).join(" ")); throw { handled: true }; }
+            var coverIds = ids.filter(function(id){ return covers[id]; }), chain = Promise.resolve(), done = 0;
+            coverIds.forEach(function(id) {
+                chain = chain.then(function() {
+                    say("Uploading cover " + (++done) + " of " + coverIds.length + "…");
+                    var path = "objects/" + covers[id].name;
+                    return gh(c, "/contents/" + path + "?ref=" + encodeURIComponent(c.branch), { allow404: true }).then(function(ex) {
+                        return covers[id].blob.arrayBuffer().then(function(buf) {
+                            return gh(c, "/contents/" + path, { method: "PUT", body: { message: "Add cover image for " + id, content: b64FromBytes(new Uint8Array(buf)), branch: c.branch, sha: ex && ex.sha ? ex.sha : undefined } });
+                        });
+                    });
+                });
+            });
+            return chain.then(function() {
+                say("Saving the metadata…");
+                var titles = addedOrder.map(function(id){ return cleanTitle(added[id].title); });
+                var msg = (nNew ? "Add " + (nNew == 1 ? "book: " + titles[0] : nNew + " books") : "") + (nNew && nEd ? "; " : "") + (nEd ? "Edit " + nEd + " record" + (nEd == 1 ? "" : "s") : "") + " (record editor)";
+                return gh(c, "/contents/" + CSV_PATH, { method: "PUT", body: { message: msg, content: b64FromBytes(new TextEncoder().encode(toCSV(header, res.rows, hasBom, eol))), sha: file.sha, branch: c.branch } });
+            });
+        }).then(function() {
+            Object.keys(edits).forEach(function(id){ edits[id] = editsFor(id, log); pushed[id] = Date.now(); });
+            addedOrder.forEach(function(id){ pushed[id] = Date.now(); });
+            persist();
+            var t = new Date(); $("ed-banner").hidden = false;
+            $("ed-banner").innerHTML = '<strong>Saved to GitHub at ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '.</strong> ' + nEd + ' edited, ' + nNew + ' new. The live site updates once Vercel redeploys, usually within a minute or two. Your changes stay visible here until then.';
+            say("Saved."); closeDialog(); if (currentId) { renderForm(currentId); } updateSummary(); renderList();
+        }).catch(function(err) { if (!err || !err.handled) { say(err && err.message ? err.message : "Could not save."); } })
+          .then(function(){ saving = false; $("ed-github").disabled = false; });
+    }
+    $("ed-github").addEventListener("click", function(){ saveToGitHub(false); });
+
+    /* ---------- toolbar and start-up ---------- */
+    $("ed-add").addEventListener("click", function() {
+        $("ed-filter").value = "all"; $("ed-search").value = "";
+        var id = newRecord(); select(id);
+        $("ed-form").scrollIntoView({ behavior: "smooth", block: "start" });
+        var t = $("f-title"); if (t) { t.focus(); }
+    });
+    $("ed-search").addEventListener("input", renderList);
+    $("ed-filter").addEventListener("change", renderList);
+    $("ed-list").addEventListener("click", function(e) {
+        var b = e.target.closest(".ed-item"); if (!b) { return; }
+        select(b.dataset.id);
+        if (window.matchMedia("(max-width: 991.98px)").matches) { $("ed-form").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+    try { var saved = JSON.parse(localStorage.getItem(CONN) || "null"); if (saved) { $("ed-repo").value = saved.repo || $("ed-repo").value; $("ed-branch").value = saved.branch || "main"; $("ed-token").value = saved.token || ""; $("ed-remember").checked = true; } } catch (e) {}
+    load(); updateSummary(); renderList();
+    var m = location.hash.match(/id=([^&]+)/);
+    if (m && allIds().indexOf(decodeURIComponent(m[1])) != -1) { select(decodeURIComponent(m[1])); }
+})();
+</script>
