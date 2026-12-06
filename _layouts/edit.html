@@ -7,6 +7,19 @@
 # Dropdown choices come from _data/shelf-vocabulary.csv.
 layout: default
 ---
+<style>
+/* Editor layout: a narrow list of records on the left, a wide edit form on the right.
+   Kept here (not in _sass) so it travels with the editor page. */
+@media (min-width: 1200px) { .container.editor-page { max-width: min(1500px, calc(100vw - 3rem)); } }
+.editor-page .ed-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.editor-page .ed-list-wrap, .editor-page .ed-form-wrap { min-width: 0; width: auto; flex: none; }
+@media (min-width: 992px) {
+    .editor-page .ed-layout { grid-template-columns: 280px minmax(0, 1fr); gap: 2rem; }
+    .editor-page .ed-list-wrap { position: sticky; top: 9rem; }
+    .editor-page .ed-list { max-height: calc(100vh - 19rem); }
+}
+@media (min-width: 1400px) { .editor-page .ed-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 2.5rem; } }
+</style>
 <div class="container py-4 editor-page">
     {{ content }}
 
