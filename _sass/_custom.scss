@@ -1677,14 +1677,14 @@ table .timeline-thumb { max-height: 160px; }
 /* Wide editor: break out of the Bootstrap container width so the form has room */
 .container.editor-page { max-width: min(1800px, 96vw); }
 @media (min-width: 992px) { .ed-layout { gap: 2rem; } }
-@media (min-width: 992px) { .ed-layout { flex-direction: row; align-items: flex-start; } .ed-list-wrap { flex: 0 0 clamp(320px, 24vw, 420px); position: sticky; top: 9rem; } .ed-form-wrap { flex: 1 1 auto; min-width: 0; } }
+@media (min-width: 992px) { .ed-layout { flex-direction: row; align-items: flex-start; } .ed-list-wrap { flex: 0 0 clamp(230px, 17vw, 290px); position: sticky; top: 9rem; } .ed-form-wrap { flex: 1 1 auto; min-width: 0; } }
 .ed-list-wrap .tl-label { display: block; margin: 0.6rem 0 0.2rem; }
 .ed-count { margin: 0.6rem 0 0.3rem; font-size: 0.8rem; color: var(--ink-faint); }
 .ed-list { max-height: 60vh; overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); }
-.ed-item { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.5rem 0.65rem; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); cursor: pointer; font: inherit; color: var(--ink); }
+.ed-item { display: flex; align-items: center; gap: 0.5rem; overflow: hidden; width: 100%; padding: 0.5rem 0.65rem; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); cursor: pointer; font: inherit; color: var(--ink); }
 .ed-item:hover { background: var(--paper-deep); }
 .ed-item.is-current { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
-.ed-thumb { flex: 0 0 34px; height: 46px; background: var(--paper-deep); border-radius: 2px; overflow: hidden; }
+.ed-thumb { flex: 0 0 30px; height: 42px; background: var(--paper-deep); border-radius: 2px; overflow: hidden; }
 .ed-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ed-item-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .ed-item-title { font-family: var(--font-display); font-size: 0.92rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
