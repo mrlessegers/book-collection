@@ -1,0 +1,6 @@
+# Admin pages. The login itself runs on the server (see api/*.js and docs/ADMIN-SETUP.md).
+# Pages listed here are hidden from the menus and send visitors to /login.html.
+# Hiding is a convenience; the real protection is that saving needs the server-side login.
+protected:
+  - /edit.html
+  - /reading-list.html

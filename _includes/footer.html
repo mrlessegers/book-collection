@@ -30,7 +30,7 @@
                 <nav aria-label="Footer">
                     <ul id="footer-nav" class="list-unstyled footer-links">
                         {%- for nav in top %}{% if nav.stub %}
-                        <li><a class="{% if page.url == nav.stub %}active{% endif %}" href="{{ nav.stub | relative_url }}"{% if page.url == nav.stub %} aria-current="page"{% endif %}>{{ nav.display_name }}</a></li>
+                        <li{% if site.data.admin.protected contains nav.stub %} data-admin-only{% endif %}><a class="{% if page.url == nav.stub %}active{% endif %}" href="{{ nav.stub | relative_url }}"{% if page.url == nav.stub %} aria-current="page"{% endif %}>{{ nav.display_name }}</a></li>
                         {%- endif %}{% endfor %}
                     </ul>
                 </nav>
@@ -41,7 +41,7 @@
                 <h2 class="footer-heading">{{ nav.display_name }}</h2>
                 <ul class="list-unstyled footer-links">
                     {%- for k in kids %}
-                    <li><a class="{% if page.url == k.stub %}active{% endif %}" href="{{ k.stub | relative_url }}"{% if page.url == k.stub %} aria-current="page"{% endif %}>{{ k.display_name }}</a></li>
+                    <li{% if site.data.admin.protected contains k.stub %} data-admin-only{% endif %}><a class="{% if page.url == k.stub %}active{% endif %}" href="{{ k.stub | relative_url }}"{% if page.url == k.stub %} aria-current="page"{% endif %}>{{ k.display_name }}</a></li>
                     {%- endfor %}
                 </ul>
             </div>
@@ -61,8 +61,17 @@
             </div>
         </div>
         <div class="footer-bottom">
-            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ volumes }} volumes cataloged</span>
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ volumes }} volumes cataloged &middot; <a id="admin-link" href="{{ '/login.html' | relative_url }}">Admin</a></span>
             <span id="footer-credits">Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a> &middot; <a href="#top" class="footer-top">Back to top &uarr;</a></span>
         </div>
     </div>
 </footer>
+<script>
+(function () {
+    var a = document.getElementById("admin-link");
+    if (a && window.ShelfAdmin && ShelfAdmin.isAdmin()) {
+        a.textContent = "Log out";
+        a.addEventListener("click", function (e) { e.preventDefault(); ShelfAdmin.logout(); location.reload(); });
+    }
+})();
+</script>

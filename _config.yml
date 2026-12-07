@@ -63,6 +63,7 @@ exclude:
   - vendor/
   - vendor/bundle/
   - Gemfile
+  - api/
   - Gemfile.lock
   - Rakefile
   - README.md

@@ -3,7 +3,7 @@
 # It works on the same data as the rest of the site (_data/{{ site.metadata }}.csv).
 #   - Drafts are kept in this browser until you save them.
 #   - "Download CSV" gives you the updated metadata file to upload to GitHub as usual.
-#   - "Save to GitHub" commits the change for you, using a personal access token you paste in.
+#   - "Save to GitHub" commits the change through /api/github, which needs an admin login; the GitHub token stays on the server.
 # Dropdown choices come from _data/shelf-vocabulary.csv.
 layout: default
 ---
@@ -62,17 +62,7 @@ layout: default
             <div class="ed-save-card">
                 <h3>Save to GitHub</h3>
                 <p>Commits the changes straight to the repository, and the site redeploys on its own.</p>
-                <details id="ed-gh-setup">
-                    <summary>Connection</summary>
-                    <label class="tl-label" for="ed-repo">Repository</label>
-                    <input type="text" id="ed-repo" class="form-control form-control-sm" value="mrlessegers/book-collection" spellcheck="false">
-                    <label class="tl-label" for="ed-branch">Branch</label>
-                    <input type="text" id="ed-branch" class="form-control form-control-sm" value="main" spellcheck="false">
-                    <label class="tl-label" for="ed-token">Personal access token</label>
-                    <input type="password" id="ed-token" class="form-control form-control-sm" autocomplete="off" spellcheck="false" placeholder="github_pat_&hellip;">
-                    <label class="ed-check"><input type="checkbox" id="ed-remember"> Remember on this device</label>
-                    <p class="ed-hint">Create a <em>fine-grained</em> token at GitHub &rsaquo; Settings &rsaquo; Developer settings &rsaquo; Personal access tokens: repository access <strong>only book-collection</strong>, permission <strong>Contents: Read and write</strong>, and a short expiry. Don&rsquo;t share it. It stays in this browser and is sent only to GitHub.</p>
-                </details>
+                <p class="ed-hint">Saving uses the site's secure connection to GitHub. You must be logged in as admin; the GitHub token stays on the server and never reaches this browser.</p>
                 <button type="button" id="ed-github" class="btn btn-sm ed-primary">Save to GitHub</button>
             </div>
         </div>
@@ -599,13 +589,13 @@ layout: default
     /* ---------- save straight to GitHub ---------- */
     function b64FromBytes(bytes) { var s = "", i; for (i = 0; i < bytes.length; i += 0x8000) { s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); } return btoa(s); }
     function bytesFromB64(b) { var s = atob(b.replace(/\s/g, "")), a = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) { a[i] = s.charCodeAt(i); } return a; }
-    function conn() { return { repo: $("ed-repo").value.trim(), branch: $("ed-branch").value.trim() || "main", token: $("ed-token").value.trim() }; }
+    function conn() { return {}; }
     function gh(c, path, opts) {
         opts = opts || {};
-        return fetch("https://api.github.com/repos/" + c.repo + path, { method: opts.method || "GET", headers: { "Authorization": "Bearer " + c.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, body: opts.body ? JSON.stringify(opts.body) : undefined })
+        return fetch({{ '/api/github' | relative_url | jsonify }}, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Shelf": "1" }, body: JSON.stringify({ method: opts.method || "GET", path: path.split("?")[0], body: opts.body }) })
             .then(function(r) {
                 if (r.status == 404 && opts.allow404) { return null; }
-                if (!r.ok) { return r.json().catch(function(){ return {}; }).then(function(j) { var err = new Error(r.status == 401 ? "GitHub did not accept the token (401). Check it hasn't expired." : r.status == 403 ? "GitHub refused (403). The token needs Contents: Read and write on this repository." : r.status == 404 ? "Repository or file not found (404). Check the repository name and the token's access." : r.status == 409 || r.status == 422 ? "The file changed on GitHub while saving (" + r.status + "). Try again." : "GitHub error " + r.status + (j.message ? ": " + j.message : "")); err.status = r.status; throw err; }); }
+                if (!r.ok) { return r.json().catch(function(){ return {}; }).then(function(j) { var err = new Error(r.status == 401 ? "Your admin session has ended. Log in again, then save." : r.status == 404 ? "File not found on GitHub (404). Check the repository and branch set on the server." : r.status == 409 || r.status == 422 ? "The file changed on GitHub while saving (" + r.status + "). Try again." : (j.message || "Save failed (" + r.status + ")")); err.status = r.status; throw err; }); }
                 return r.json();
             });
     }
@@ -621,9 +611,6 @@ layout: default
         if (saving) { return; }
         var c = conn(), bad = invalidRecords();
         if (bad.length) { say("Add a title to " + bad.join(", ") + " first."); return; }
-        if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) { say("Enter the repository as owner/name."); $("ed-gh-setup").open = true; return; }
-        if (!c.token) { say("Paste a personal access token under Connection first."); $("ed-gh-setup").open = true; return; }
-        try { if ($("ed-remember").checked) { localStorage.setItem(CONN, JSON.stringify(c)); } else { localStorage.removeItem(CONN); } } catch (e) {}
         saving = true; $("ed-github").disabled = true; $("ed-conflicts").hidden = true;
         var log = $("ed-log").checked, ids = Object.keys(edits).concat(addedOrder), nNew = addedOrder.length, nEd = Object.keys(edits).length;
         say("Reading the current file from GitHub…");
@@ -682,7 +669,6 @@ layout: default
         select(b.dataset.id);
         if (window.matchMedia("(max-width: 991.98px)").matches) { $("ed-form").scrollIntoView({ behavior: "smooth", block: "start" }); }
     });
-    try { var saved = JSON.parse(localStorage.getItem(CONN) || "null"); if (saved) { $("ed-repo").value = saved.repo || $("ed-repo").value; $("ed-branch").value = saved.branch || "main"; $("ed-token").value = saved.token || ""; $("ed-remember").checked = true; } } catch (e) {}
     load(); updateSummary(); renderList();
     var m = location.hash.match(/id=([^&]+)/);
     if (m && allIds().indexOf(decodeURIComponent(m[1])) != -1) { select(decodeURIComponent(m[1])); }
