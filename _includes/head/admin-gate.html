@@ -1,0 +1,33 @@
+{%- comment -%}
+    Admin gate (front end). Hides admin links and sends visitors away from protected pages.
+    The real lock is on the server: /api/login sets an HttpOnly cookie, and /api/github only
+    accepts saves from a logged-in admin. localStorage "shelfAdmin" is just a hint to avoid flicker.
+{%- endcomment -%}
+<style>html:not(.is-admin) [data-admin-only] { display: none !important; }</style>
+<script>
+(function () {
+    var C = {{ site.data.admin | jsonify }}, BASE = {{ site.baseurl | default: "" | jsonify }}, KEY = "shelfAdmin", root = document.documentElement;
+    function hint() { try { var s = JSON.parse(localStorage.getItem(KEY) || "null"); return !!(s && s.exp > Date.now()); } catch (e) { return false; } }
+    function setHint(hours) { try { localStorage.setItem(KEY, JSON.stringify({ exp: Date.now() + hours * 3600000 })); } catch (e) {} root.classList.add("is-admin"); }
+    function clearHint() { try { localStorage.removeItem(KEY); } catch (e) {} root.classList.remove("is-admin"); }
+    function post(url, data) {
+        return fetch(BASE + url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Shelf": "1" }, body: JSON.stringify(data || {}) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); });
+    }
+    window.ShelfAdmin = {
+        isAdmin: hint,
+        login: function (password) { return post("/api/login", { password: password }).then(function (j) { if (j.ok) { setHint(j.hours || 12); } return j; }); },
+        logout: function () { clearHint(); return post("/api/logout"); },
+        base: BASE
+    };
+    var path = location.pathname.replace(/\/+$/, "");
+    var locked = (C.protected || []).some(function (p) { return path === BASE + p || path === BASE + p.replace(/\.html$/, ""); });
+    function toLogin() { location.replace(BASE + "/login.html?next=" + encodeURIComponent(location.pathname + location.search + location.hash)); }
+    if (hint()) { root.classList.add("is-admin"); } else if (locked) { toLogin(); return; }
+    if (hint() || locked) {
+        fetch(BASE + "/api/session", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
+            if (j.admin) { root.classList.add("is-admin"); } else { clearHint(); if (locked) { toLogin(); } }
+        }).catch(function () {});
+    }
+})();
+</script>

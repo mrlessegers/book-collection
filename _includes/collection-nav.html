@@ -22,7 +22,7 @@
                 {%- assign on = false -%}
                 {%- if page.url == nav.stub -%}{%- assign on = true -%}{%- endif -%}
                 {%- for e in extra -%}{%- assign e2 = e | strip -%}{%- if e2 != '' and page.url == e2 -%}{%- assign on = true -%}{%- endif -%}{%- endfor -%}
-                <li class="nav-item">
+                <li class="nav-item"{% if site.data.admin.protected contains nav.stub %} data-admin-only{% endif %}>
                     <a class="nav-link{% if on %} active{% endif %}"{% if on %} aria-current="page"{% endif %} href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
                 </li>
                 {%- else -%}
@@ -41,7 +41,7 @@
                         {%- if page.url == c.stub -%}{%- assign con = true -%}{%- endif -%}
                         {%- assign extra = c.also_active | default: '' | split: ';' -%}
                         {%- for e in extra -%}{%- assign e2 = e | strip -%}{%- if e2 != '' and page.url == e2 -%}{%- assign con = true -%}{%- endif -%}{%- endfor -%}
-                        <li><a class="dropdown-item nav-menu-item{% if con %} active{% endif %}"{% if con %} aria-current="page"{% endif %} href="{{ c.stub | relative_url }}">
+                        <li{% if site.data.admin.protected contains c.stub %} data-admin-only{% endif %}><a class="dropdown-item nav-menu-item{% if con %} active{% endif %}"{% if con %} aria-current="page"{% endif %} href="{{ c.stub | relative_url }}">
                             {%- if c.icon -%}<span class="nav-menu-icon">{% include feature/icon.html icon=c.icon %}</span>{%- endif -%}
                             <span class="nav-menu-text"><span class="nav-menu-label">{{ c.display_name }}</span>{% if c.description %}<span class="nav-menu-desc">{{ c.description }}</span>{% endif %}</span>
                         </a></li>
