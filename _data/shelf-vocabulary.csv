@@ -1,4 +1,7 @@
 field,value,meaning
+subcollection,Personal Collection,Books bought or kept by Adrian
+subcollection,Teddy Co Collection,Books from the Teddy Co library
+subcollection,Digital Collection,Digital books and files (source to be specified)
 disposition,Permanent,Core of the collection; will always be kept
 disposition,Retained,Kept for now; review periodically
 disposition,For Disposal,To be discarded or recycled

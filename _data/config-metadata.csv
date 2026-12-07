@@ -9,7 +9,8 @@ reading_list,Reading list,true,,Classification
 reading_status,Status,true,,Reading
 reading_priority,Priority,true,,Reading
 target_year,Target year,true,,Reading
-date_read,Date read,,,Reading
+date_started,Date started,,,Reading
+date_read,Date finished,,,Reading
 rating,My rating,,,Reading
 review,My take,,,Reading
 shelf_location,Shelf location,true,,On the shelf

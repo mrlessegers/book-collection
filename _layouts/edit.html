@@ -7,19 +7,6 @@
 # Dropdown choices come from _data/shelf-vocabulary.csv.
 layout: default
 ---
-<style>
-/* Editor layout: a narrow list of records on the left, a wide edit form on the right.
-   Kept here (not in _sass) so it travels with the editor page. */
-@media (min-width: 1200px) { .container.editor-page { max-width: min(1500px, calc(100vw - 3rem)); } }
-.editor-page .ed-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-.editor-page .ed-list-wrap, .editor-page .ed-form-wrap { min-width: 0; width: auto; flex: none; }
-@media (min-width: 992px) {
-    .editor-page .ed-layout { grid-template-columns: 280px minmax(0, 1fr); gap: 2rem; }
-    .editor-page .ed-list-wrap { position: sticky; top: 9rem; }
-    .editor-page .ed-list { max-height: calc(100vh - 19rem); }
-}
-@media (min-width: 1400px) { .editor-page .ed-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 2.5rem; } }
-</style>
 <div class="container py-4 editor-page">
     {{ content }}
 
@@ -222,7 +209,7 @@ layout: default
         if (/^\d{9}[\dXx]$/.test(d)) { for (i = 0; i < 10; i++) { s += (10 - i) * (/x/i.test(d[i]) ? 10 : +d[i]); } return s % 11 == 0; }
         return false;
     }
-    var DATEFIELDS = ["date_shelved", "date_read", "date_acquisition"];
+    var DATEFIELDS = ["date_shelved", "date_started", "date_read", "date_acquisition"];
     /* returns "" (fine), "w:..." (warning) or "i:..." (information) */
     function check(k, v, rec) {
         v = v || "";
@@ -285,7 +272,8 @@ layout: default
             { k: "target_year", label: "Target year", type: "text", short: true, mono: true },
             { k: "reading_list", label: "Reading list", type: "combo" },
             { k: "reading_category", label: "Reading block", type: "select", hint: "The block within the cycle: Goosebumps, SF Masterworks, Regular Block, Theory or General Literature." },
-            { k: "date_read", label: "Date read", type: "date", short: true },
+            { k: "date_started", label: "Date started", type: "date", short: true, hint: "When you began reading it." },
+            { k: "date_read", label: "Date finished", type: "date", short: true },
             { k: "rating", label: "Rating (1&ndash;5)", type: "rating", short: true },
             { k: "review", label: "Review", type: "textarea", hint: "A short note on the book." }
         ] },

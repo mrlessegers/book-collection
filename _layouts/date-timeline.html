@@ -40,11 +40,12 @@ layout: default
     var FIELDS = [
         { field: "date", label: "Published", group: "decade" },
         { field: "date_acquisition", label: "Acquired", group: "year" },
-        { field: "date_read", label: "Read", group: "year" },
+        { field: "date_started", label: "Started reading", group: "year" },
+        { field: "date_read", label: "Finished", group: "year" },
         { field: "date_shelved", label: "Shelved", group: "year" },
         { field: "target_year", label: "Target year (to read)", group: "year" }
     ];
-    var items = [ {% for i in tl-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | jsonify }}, "status": {{ i.reading_status | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "date_acquisition": {{ i.date_acquisition | default: "" | strip | jsonify }}, "date_read": {{ i.date_read | default: "" | strip | jsonify }}, "date_shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "target_year": {{ i.target_year | default: "" | strip | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+    var items = [ {% for i in tl-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | jsonify }}, "status": {{ i.reading_status | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "date_acquisition": {{ i.date_acquisition | default: "" | strip | jsonify }}, "date_started": {{ i.date_started | default: "" | strip | jsonify }}, "date_read": {{ i.date_read | default: "" | strip | jsonify }}, "date_shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "target_year": {{ i.target_year | default: "" | strip | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
 
     var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }

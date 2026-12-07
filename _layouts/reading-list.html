@@ -122,7 +122,8 @@ layout: default
         { k: "status", label: "Status" },
         { k: "prio", label: "Priority" },
         { k: "rating", label: "Rating" },
-        { k: "read", label: "Date read" },
+        { k: "started", label: "Date started" },
+        { k: "read", label: "Date finished" },
         { k: "shelf", label: "Shelf" }
     ];
     function dateNum(s) { var m = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? +m[3] * 10000 + m[1] * 100 + +m[2] : (/^\d{4}/.test(s || "") ? +String(s).slice(0, 4) * 10000 : 0); }
@@ -134,6 +135,7 @@ layout: default
             case "status": return STATUS_RANK[r.reading_status] == null ? 9 : STATUS_RANK[r.reading_status];
             case "prio": return PRIO_RANK[r.reading_priority] == null ? 9 : PRIO_RANK[r.reading_priority];
             case "rating": return r.rating ? -(+r.rating) : 9;
+            case "started": return -dateNum(r.date_started);
             case "read": return -dateNum(r.date_read);
             case "shelf": return (r.shelf_location || "~").toLowerCase();
         }
@@ -170,7 +172,7 @@ layout: default
         var list = rows(), h = "", last = null;
         list.forEach(function(r) {
             var blk = r.reading_category || "Uncategorised";
-            if (state.grouped && blk != last) { h += '<tr class="rl-group-row"><th colspan="9" scope="colgroup">' + esc(blk) + '</th></tr>'; last = blk; }
+            if (state.grouped && blk != last) { h += '<tr class="rl-group-row"><th colspan="10" scope="colgroup">' + esc(blk) + '</th></tr>'; last = blk; }
             var url = r.filename ? (/^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename) : "";
             h += '<tr data-id="' + esc(r.objectid) + '"' + (isRead(r) ? ' class="is-read"' : '') + '>' +
                 '<td class="rl-c-cover" data-label=""><span class="ed-thumb">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + '</span></td>' +
@@ -180,10 +182,11 @@ layout: default
                 '<td class="rl-c-status" data-label="Status"><select class="form-select form-select-sm rl-sel status-' + slug(r.reading_status || "none") + '" data-k="reading_status" aria-label="Status of ' + esc(title(r.title)) + '">' + opts(STATUSES, r.reading_status, true) + '</select></td>' +
                 '<td class="rl-c-prio" data-label="Priority"><select class="form-select form-select-sm rl-sel" data-k="reading_priority" aria-label="Priority of ' + esc(title(r.title)) + '">' + opts(PRIOS, r.reading_priority, true) + '</select></td>' +
                 '<td class="rl-c-rating" data-label="Rating"><select class="form-select form-select-sm rl-sel" data-k="rating" aria-label="Rating of ' + esc(title(r.title)) + '">' + opts(["1", "2", "3", "4", "5"], r.rating, true) + '</select></td>' +
-                '<td class="rl-c-read" data-label="Date read">' + esc(r.date_read || "") + '</td>' +
+                '<td class="rl-c-started" data-label="Date started">' + esc(r.date_started || "") + '</td>' +
+                '<td class="rl-c-read" data-label="Date finished">' + esc(r.date_read || "") + '</td>' +
                 '<td class="rl-c-shelf" data-label="Shelf">' + esc(r.shelf_location || "") + '</td></tr>';
         });
-        $("rl-body").innerHTML = h || '<tr><td colspan="9" class="tl-none">No books match.</td></tr>';
+        $("rl-body").innerHTML = h || '<tr><td colspan="10" class="tl-none">No books match.</td></tr>';
         $("rl-count").textContent = list.length + " of " + inCycle().length + " books in " + state.cycle;
     }
     function renderDraft() {
@@ -210,7 +213,11 @@ layout: default
         var s = e.target, tr = s.closest("tr"), k = s.dataset.k; if (!k || !tr) { return; }
         var id = tr.dataset.id, r = cur(base[id]);
         saveField(id, k, s.value);
-        if (k == "reading_status" && s.value == "Done" && !r.date_read) { saveField(id, "date_read", TODAY_US); }
+        if (k == "reading_status" && s.value == "Currently reading" && !r.date_started) { saveField(id, "date_started", TODAY_US); }
+        if (k == "reading_status" && s.value == "Done") {
+            if (!r.date_started) { saveField(id, "date_started", TODAY_US); }
+            if (!r.date_read) { saveField(id, "date_read", TODAY_US); }
+        }
         renderTop(); renderBody(); renderDraft();
     });
 

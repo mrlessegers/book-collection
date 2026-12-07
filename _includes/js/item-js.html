@@ -112,7 +112,7 @@ function displayItem(record, prev_id, next_id, compound_object) {
     function generateMetadata(item) {
         var sectionOrder = [];
         var sectionRows = {};
-        var monoFields = ["isbn", "identifier", "shelf_location", "date_shelved", "date_read", "target_year", "date_acquisition", "record_history", "objectid"];
+        var monoFields = ["isbn", "identifier", "shelf_location", "date_shelved", "date_started", "date_read", "target_year", "date_acquisition", "record_history", "objectid"];
         var tagFields = ["subject"];
         var hierarchyFields = ["shelf_location"];
         function addRow(section, field, label, value) {
