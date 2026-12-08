@@ -8,7 +8,7 @@
 /* add item data */
 var cb_items = [ 
     {%- for item in items -%}
-    { "objectid": {{ item.objectid | jsonify }}, {% if item.parentid %}"parentid": {{ item.parentid | jsonify }}, {% endif %}{% if item.title %}{% unless fields contains 'title' %}"title": {{ item.title | jsonify }}, {% endunless %}{% endif %}{% for f in fields %}{% if item[f.field] %}{{ f.field | jsonify }}: {{ item[f.field] | jsonify }}, {% endif %}{% endfor %}{% if item.youtubeid %} "youtubeid": {{ item.youtubeid | jsonify }}, {% endif %}{% if item.vimeoid %} "vimeoid": {{ item.vimeoid | jsonify }}, {% endif %}"format": {{ item.format | jsonify }}, "filename": {% if item.filename %}"{{ item.filename }}"{% else %}""{% endif %} }{% unless forloop.last %}, {% endunless %}
+    { "objectid": {{ item.objectid | jsonify }}, {% if item.parentid %}"parentid": {{ item.parentid | jsonify }}, {% endif %}{% if item.title %}{% unless fields contains 'title' %}"title": {{ item.title | jsonify }}, {% endunless %}{% endif %}{% for f in fields %}{% if item[f.field] %}{{ f.field | jsonify }}: {{ item[f.field] | jsonify }}, {% endif %}{% endfor %}{% if item.image_other %}"image_other": {{ item.image_other | jsonify }}, {% endif %}{% if item.youtubeid %} "youtubeid": {{ item.youtubeid | jsonify }}, {% endif %}{% if item.vimeoid %} "vimeoid": {{ item.vimeoid | jsonify }}, {% endif %}"format": {{ item.format | jsonify }}, "filename": {% if item.filename %}"{{ item.filename }}"{% else %}""{% endif %} }{% unless forloop.last %}, {% endunless %}
     {% endfor %}
 ];
 
@@ -81,6 +81,16 @@ function displayItem(record, prev_id, next_id, compound_object) {
         if (item.format.includes('image')) {
             itemDisplay = '<a class="spotlight gallery-img" data-download="true" href="' + findFileLink(item) + '"><img class="img-fluid" src="' + findFileLink(item) + '" alt="Cover of ' + String(item.title).replace(/"/g, '&quot;') + '">';
             itemDisplay += record.format.includes('multiple') ? '</a>' : '</a><figcaption class="item-figcaption">Click the cover to view full screen</figcaption>';
+            /* other photos of the same title (another copy or edition), kept for reference under the main cover */
+            if (item === record && item.image_other) {
+                var others = String(item.image_other).split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t != ""; });
+                if (others.length) {
+                    itemDisplay += '<div class="item-other-photos"><p class="item-other-label">Other photos <span>for reference</span></p><ul class="item-other-list list-unstyled">' + others.map(function(f, n) {
+                        var u = findFileLink({ filename: f });
+                        return '<li><a class="spotlight" data-download="true" href="' + u + '"><img src="' + u + '" alt="Other photo ' + (n + 1) + ' of ' + String(item.title).replace(/"/g, '&quot;') + '" loading="lazy"></a></li>';
+                    }).join("") + '</ul></div>';
+                }
+            }
             itemDownload = '<a href="' + findFileLink(item) + '" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm" title="Download the cover image">Download cover (' + item.format.split("/").pop().toUpperCase() + ')</a>';
         } else if (item.format.includes('pdf')) {
             itemDisplay = '<div class="ratio ratio-4x3"><object title="PDF file of ' + item.title + '" data="' + findFileLink(item) + '" type="application/pdf" width="100%"><p>The PDF is not rendering in your browser. Please use the button below to download the PDF.</p></object></div>';
@@ -175,6 +185,10 @@ function displayItem(record, prev_id, next_id, compound_object) {
             if ({{ f.field | jsonify }} == "review") {
                 /* plain text: a blank line starts a new paragraph; text that already has <p> tags is used as is */
                 value = '<blockquote class="review">' + (/<p[\s>]/i.test(raw) ? raw : raw.split(/\n\s*\n/).map(function(para){ return '<p>' + para + '</p>'; }).join("")) + '</blockquote>';
+            }
+            if ({{ f.field | jsonify }} == "copies") {
+                /* one line per copy, separated by || in the data */
+                value = '<ul class="copies-list list-unstyled mb-0">' + raw.split("||").map(function(t){ return t.trim(); }).filter(function(t){ return t != ""; }).map(function(t){ return '<li>' + t + '</li>'; }).join("") + '</ul>';
             }
             if ({{ f.field | jsonify }} == "isbn") {
                 var isbnDigits = raw.replace(/[^0-9Xx]/g, "");

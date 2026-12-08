@@ -742,6 +742,33 @@ main > .container > h2:first-child + p {
     margin-top: 0.75rem;
     text-align: center;
 }
+/* other photos of the same title, under the main cover */
+.item-other-photos { margin-top: 1.5rem; }
+.item-other-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.5rem;
+    text-align: center;
+}
+.item-other-label span { text-transform: none; letter-spacing: 0; opacity: 0.8; }
+.item-other-list { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin: 0; padding: 0; }
+.item-other-list li { margin: 0; }
+.item-other-list img {
+    display: block;
+    height: 5.5rem;
+    width: auto;
+    max-width: 8rem;
+    object-fit: cover;
+    border-radius: 3px;
+    box-shadow: var(--shadow-cover);
+    opacity: 0.92;
+}
+.item-other-list a:hover img { opacity: 1; }
+.copies-list li { margin: 0 0 0.35rem; }
+.copies-list li:last-child { margin-bottom: 0; }
 .item-actions, .item-buttons {
     display: flex;
     flex-wrap: wrap;
