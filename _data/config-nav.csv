@@ -1,13 +1,14 @@
 display_name,stub,dropdown_parent,description,icon,also_active
 Home,/,,,,
 Browse,/browse.html,,,,/item.html
+Reading,/reading.html,,,,
 Explore,,,,,
 Creators,/creators.html,Explore,"Authors, editors and translators",people,/creator.html
 Subjects,/subjects.html,Explore,Every theme with its own page,tags,/subject.html
 Timeline,/timeline.html,Explore,Filter the collection by its dates,calendar3,
 Manage,,,,,
 Reading Piles,/to-read.html,Manage,"To read, read and reference piles",bookmark-heart,
-Reading List,/reading-list.html,Manage,"Cycles of sci-fi, theory and horror reading",journal-bookmark,
+Manage reading list,/reading-list.html,Manage,"Change statuses and cycles",journal-bookmark,
 Shelves,/shelves.html,Manage,Where every volume sits,bookshelf,
 Edit records,/edit.html,Manage,"Correct a record or add a book",pencil-square,
 Possible duplicates,/duplicates.html,Manage,"Merge or keep apart records that look alike",files,

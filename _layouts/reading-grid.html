@@ -1,0 +1,89 @@
+---
+# Public reading list as a cover grid. Reads _data/{{ site.metadata }}.csv only; nothing is edited here.
+#   - Cycle = reading_list ("Cycle 5 (2026)"), block = reading_category (Goosebumps, SF Masterworks, ...).
+#   - Read (reading_status "Done", on the book or on a related record) = tinted cover; unread = full colour;
+#     currently reading = full colour with a ring.
+#   - Managing statuses and cycles happens on the admin page /reading-list.html.
+layout: default
+---
+<div class="container py-4 rg-page">
+    {{ content }}
+
+    <div class="rg-top">
+        <div class="rg-cycle">
+            <label class="tl-label" for="rg-cycle">Cycle</label>
+            <select id="rg-cycle" class="form-select"></select>
+        </div>
+        <div class="rg-progress" aria-live="polite">
+            <p id="rg-progress-text" class="rl-progress-text"></p>
+            <div class="rl-bar" role="progressbar" aria-label="Books read in this cycle" aria-valuemin="0" aria-valuemax="100"><span id="rg-bar-fill"></span></div>
+        </div>
+        <ul class="rg-legend list-unstyled" aria-label="Key">
+            <li><span class="rg-swatch rg-sw-unread" aria-hidden="true"></span>To read</li>
+            <li><span class="rg-swatch rg-sw-reading" aria-hidden="true"></span>Reading now</li>
+            <li><span class="rg-swatch rg-sw-read" aria-hidden="true"></span>Read</li>
+        </ul>
+    </div>
+
+    <div id="rg-blocks"></div>
+</div>
+
+<script>
+(function () {
+    "use strict";
+    var ALL = {{ site.data[site.metadata] | jsonify }};
+    var ITEM_URL = {{ '/item.html' | relative_url | jsonify }}, COVER_DIR = {{ '/objects/' | relative_url | jsonify }};
+    var BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
+    var DEFAULT_CYCLE = "Cycle 5 (2026)";
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function title(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
+    function plain(n) { n = n.replace(/\s*\([^)]*\)/, "").trim(); var p = n.split(","); return p.length == 2 ? p[1].trim() + " " + p[0].trim() : n; }
+    function authors(v) { return String(v || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(plain).join(", "); }
+    function cover(r) { return !r || !r.filename ? "" : (/^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename); }
+
+    var recs = ALL.filter(function (r) { return r.objectid && String(r.objectid).trim(); }), by = {};
+    recs.forEach(function (r) { by[r.objectid] = r; });
+    function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
+    function state(r) {
+        var all = [r].concat(related(r)), s = all.map(function (x) { return x.reading_status; });
+        return s.indexOf("Done") != -1 ? "read" : s.indexOf("Currently reading") != -1 ? "reading" : "unread";
+    }
+    /* a photo of the copy on the shelf is preferred over a web image */
+    function bestCover(r) {
+        var all = [r].concat(related(r)).filter(function (x) { return x.filename; });
+        var local = all.filter(function (x) { return !/^https?:|\//.test(x.filename); })[0];
+        return cover(local || all[0]);
+    }
+    function onShelf(r) { return [r].concat(related(r)).some(function (x) { return x.shelf_location; }); }
+
+    var cycles = {};
+    recs.forEach(function (r) { var l = String(r.reading_list || "").trim(); if (l && l.toLowerCase() != "unassigned") { cycles[l] = (cycles[l] || 0) + 1; } });
+    var names = Object.keys(cycles).sort(function (a, b) { var na = +(a.match(/(\d+)/) || [0, 0])[1], nb = +(b.match(/(\d+)/) || [0, 0])[1]; return nb - na || a.localeCompare(b); });
+    var sel = $("rg-cycle");
+    sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + ' (' + cycles[n] + ')</option>'; }).join("");
+    sel.value = names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0] || "";
+
+    function tile(r) {
+        var st = state(r), img = bestCover(r), t = title(r.title), tag = st == "read" ? "Read" : st == "reading" ? "Reading now" : "To read";
+        return '<li class="rg-tile rg-' + st + '"><a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
+            '<span class="rg-cover">' + (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(t) + '" loading="lazy">' : '<span class="rg-nocover">' + esc(t) + '</span>') +
+            (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + '</span>' +
+            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a></li>';
+    }
+    function render() {
+        var list = recs.filter(function (r) { return String(r.reading_list || "").trim() == sel.value; }), blocks = {};
+        list.forEach(function (r) { var b = r.reading_category || "Other"; (blocks[b] = blocks[b] || []).push(r); });
+        var order = BLOCKS.filter(function (b) { return blocks[b]; }).concat(Object.keys(blocks).filter(function (b) { return BLOCKS.indexOf(b) == -1; }));
+        var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
+        $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
+        $("rg-bar-fill").style.width = pct + "%";
+        $("rg-blocks").innerHTML = order.map(function (b) {
+            var items = blocks[b].slice().sort(function (x, y) { return String(x.creator).localeCompare(String(y.creator)) || String(x.title).localeCompare(String(y.title)); }), d = items.filter(function (r) { return state(r) == "read"; }).length;
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + items.length + ' read</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + '</ul></section>';
+        }).join("") || '<p class="ed-empty">No books in this cycle yet.</p>';
+    }
+    sel.addEventListener("change", render);
+    render();
+})();
+</script>
