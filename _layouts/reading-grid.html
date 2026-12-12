@@ -1,13 +1,22 @@
 ---
-# Public reading list as a cover grid. Reads _data/{{ site.metadata }}.csv only; nothing is edited here.
+# Reading list as a cover grid.
 #   - Cycle = reading_list ("SciFutural 5 (2026)"), block = reading_category (Goosebumps, SF Masterworks, ...).
 #   - Read (reading_status "Done", on the book or on a related record) = tinted cover; unread = full colour;
 #     currently reading = full colour with a ring.
-#   - Managing statuses and cycles happens on the admin page /reading-list.html.
+#   - Anyone can look. When you are logged in as admin an "Edit lists" button appears: create, rename and delete lists,
+#     add blocks, add books by title and change a book's status or block. Every change is saved straight to GitHub
+#     through /api/github (assets/js/shelf-data.js); the GitHub token stays on the server.
+#   - Lists live in _data/reading-lists.csv (name, status, description, blocks); books carry their list in reading_list.
 layout: default
 ---
 <div class="container py-4 rg-page">
     {{ content }}
+
+    <div class="rg-editbar" data-admin-only>
+        <button type="button" id="rg-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false">Edit lists</button>
+        <button type="button" id="rg-newlist" class="btn btn-outline-secondary btn-sm" hidden>+ New list</button>
+        <span id="rg-edit-msg" class="rg-edit-msg" role="status" aria-live="polite"></span>
+    </div>
 
     <div class="rg-top">
         <div class="rg-cycle">
@@ -49,30 +58,84 @@ layout: default
         </div>
     </div>
 
+    <section id="rg-ld" class="rg-ld" aria-label="List details" hidden></section>
+
     <section id="rg-now" class="rg-now" aria-labelledby="rg-now-title" hidden>
         <h3 id="rg-now-title" class="rg-block-title">Currently reading <small id="rg-now-n"></small></h3>
         <ul id="rg-now-grid" class="rg-grid rg-grid-now list-unstyled"></ul>
     </section>
 
     <div id="rg-blocks"></div>
+
+    <p class="rg-login-link"><a href="{{ '/login.html' | relative_url }}?next={{ '/reading.html' | relative_url }}">Edit these lists (admin login)</a></p>
+
+    <dialog id="rg-ab" class="ed-dialog fb-dialog" aria-labelledby="rg-ab-title">
+        <div class="ed-dialog-head">
+            <h2 id="rg-ab-title">Add a book</h2>
+            <button type="button" id="rg-ab-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="rg-ab-where" class="ed-hint"></p>
+        <form id="rg-ab-form" class="fb-form rg-ab-form" autocomplete="off">
+            <div><label class="tl-label" for="rg-ab-q">Title</label><input type="search" id="rg-ab-q" class="form-control form-control-sm" placeholder="Start typing a title" required></div>
+            <div><label class="tl-label" for="rg-ab-a">Author (optional)</label><input type="search" id="rg-ab-a" class="form-control form-control-sm" placeholder="Le Guin"></div>
+            <button type="submit" id="rg-ab-go" class="btn btn-sm ed-primary">Search online</button>
+        </form>
+        <p id="rg-ab-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <h3 class="rg-ab-h" id="rg-ab-h1" hidden>In my catalogue</h3>
+        <ul id="rg-ab-cat" class="fb-results list-unstyled"></ul>
+        <h3 class="rg-ab-h" id="rg-ab-h2" hidden>Editions from Open Library and Google Books</h3>
+        <label class="ed-check" id="rg-ab-nc-wrap" hidden><input type="checkbox" id="rg-ab-nc"> Also show editions without a cover</label>
+        <ul id="rg-ab-web" class="fb-results list-unstyled"></ul>
+    </dialog>
+
+    <dialog id="rg-te" class="ed-dialog" aria-labelledby="rg-te-title">
+        <div class="ed-dialog-head">
+            <h2 id="rg-te-title">Edit book</h2>
+            <button type="button" id="rg-te-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="rg-te-who" class="ed-hint"></p>
+        <div class="rg-te-grid">
+            <div><label class="tl-label" for="rg-te-status">Status</label><select id="rg-te-status" class="form-select form-select-sm"></select></div>
+            <div><label class="tl-label" for="rg-te-block">Block</label><select id="rg-te-block" class="form-select form-select-sm"></select></div>
+        </div>
+        <p id="rg-te-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions">
+            <button type="button" id="rg-te-save" class="btn btn-sm ed-primary">Save</button>
+            <button type="button" id="rg-te-remove" class="btn btn-outline-secondary btn-sm">Remove from this list</button>
+            <a id="rg-te-rec" class="ed-link" href="#">Edit the full record</a>
+        </div>
+    </dialog>
 </div>
 
+
+<script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
 <script>
 (function () {
     "use strict";
     var ALL = {{ site.data[site.metadata] | jsonify }};
-    var ITEM_URL = {{ '/item.html' | relative_url | jsonify }}, COVER_DIR = {{ '/objects/' | relative_url | jsonify }};
+    var LISTS = {{ site.data["reading-lists"] | jsonify }};
+    var ITEM_URL = {{ '/item.html' | relative_url | jsonify }}, COVER_DIR = {{ '/objects/' | relative_url | jsonify }}, EDIT_URL = {{ '/edit.html' | relative_url | jsonify }};
     var BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
-    var DEFAULT_CYCLE = "SciFutural 5 (2026)";
+    var STATUSES = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    var DEFAULT_CYCLE = "SciFutural 5 (2026)", REF_ID = "book_00187";
+    ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function title(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
     function plain(n) { n = n.replace(/\s*\([^)]*\)/, "").trim(); var p = n.split(","); return p.length == 2 ? p[1].trim() + " " + p[0].trim() : n; }
     function authors(v) { return String(v || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(plain).join(", "); }
     function cover(r) { return !r || !r.filename ? "" : (/^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename); }
+    function num(a) { return +((String(a).match(/\b(\d{1,2})\b/) || [0, 0])[1]); }
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function todayUS() { var d = new Date(); return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear(); }
+    function todayISO() { var d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
 
+    var KEYS = ALL.length ? Object.keys(ALL[0]) : [];
     var recs = ALL.filter(function (r) { return r.objectid && String(r.objectid).trim(); }), by = {};
     recs.forEach(function (r) { by[r.objectid] = r; });
+    /* lists: name, status, description and the ordered blocks (sub-categories) of each list */
+    var meta = {};
+    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean) }; } });
     function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
     function state(r) {
         var all = [r].concat(related(r)), s = all.map(function (x) { return x.reading_status; });
@@ -84,57 +147,66 @@ layout: default
         var local = all.filter(function (x) { return !/^https?:|\//.test(x.filename); })[0];
         return cover(local || all[0]);
     }
-    function onShelf(r) { return [r].concat(related(r)).some(function (x) { return x.shelf_location; }); }
+    function listOf(r) { var l = String(r.reading_list || "").trim(); return l && l.toLowerCase() != "unassigned" ? l : ""; }
 
-    var cycles = {};
-    recs.forEach(function (r) { var l = String(r.reading_list || "").trim(); if (l && l.toLowerCase() != "unassigned") { cycles[l] = (cycles[l] || 0) + 1; } });
-    var names = Object.keys(cycles).sort(function (a, b) { var na = +(a.match(/\b(\d{1,2})\b/) || [0, 0])[1], nb = +(b.match(/\b(\d{1,2})\b/) || [0, 0])[1]; return nb - na || a.localeCompare(b); });
-    /* cycle picker: tick one or several lists; ticking all of them is the "All reading lists" view */
-    var box = $("rg-cycle"), picked = {}, total = Object.keys(cycles).reduce(function (n, k) { return n + cycles[k]; }, 0);
-    picked[names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0] || ""] = true;
+    /* ---------- which lists exist ---------- */
+    var editing = false, cycles = {}, names = [], picked = {};
+    function recount() { cycles = {}; recs.forEach(function (r) { var l = listOf(r); if (l) { cycles[l] = (cycles[l] || 0) + 1; } }); }
+    function refreshNames() {
+        var set = {}; Object.keys(cycles).forEach(function (k) { set[k] = 1; });
+        if (editing) { Object.keys(meta).forEach(function (k) { set[k] = 1; }); }
+        names = Object.keys(set).sort(function (a, b) { return num(b) - num(a) || a.localeCompare(b); });
+        Object.keys(picked).forEach(function (k) { if (names.indexOf(k) == -1) { delete picked[k]; } });
+        if (!pickedNames().length && names.length) { picked[names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0]] = true; }
+    }
     function pickedNames() { return names.filter(function (n) { return picked[n]; }); }
+    function singleList() { var p = pickedNames(); return p.length == 1 ? p[0] : ""; }
+    function count(k) { return cycles[k] || 0; }
+    recount(); refreshNames();
+
+    /* ---------- cycle picker: tick one or several lists ---------- */
+    var box = $("rg-cycle");
     function drawSummary() {
-        var on = pickedNames(), n = on.reduce(function (t, k) { return t + cycles[k]; }, 0);
-        $("rg-cycle-sum").textContent = on.length == names.length ? "All reading lists (" + total + ")" : on.length == 1 ? on[0] + " (" + n + ")" : on.length ? on.length + " lists (" + n + ")" : "No list selected";
+        var on = pickedNames(), n = on.reduce(function (t, k) { return t + count(k); }, 0), total = names.reduce(function (t, k) { return t + count(k); }, 0);
+        $("rg-cycle-sum").textContent = on.length && on.length == names.length ? "All reading lists (" + total + ")" : on.length == 1 ? on[0] + " (" + n + ")" : on.length ? on.length + " lists (" + n + ")" : "No list selected";
     }
     function drawPicker() {
         drawSummary();
         $("rg-cycle-panel").innerHTML = '<div class="rg-multi-tools"><button type="button" data-act="all">Select all</button><button type="button" data-act="none">Clear</button></div>' +
-            names.map(function (k) { return '<label class="rg-opt"><input type="checkbox" value="' + esc(k) + '"' + (picked[k] ? " checked" : "") + '> <span>' + esc(k) + '</span> <small>(' + cycles[k] + ')</small></label>'; }).join("");
+            names.map(function (k) { return '<label class="rg-opt"><input type="checkbox" value="' + esc(k) + '"' + (picked[k] ? " checked" : "") + '> <span>' + esc(k) + '</span> <small>(' + count(k) + ')</small></label>'; }).join("");
     }
-    $("rg-cycle-panel").addEventListener("change", function (e) { if (e.target.value) { picked[e.target.value] = e.target.checked; drawSummary(); render(); } });
+    $("rg-cycle-panel").addEventListener("change", function (e) { if (e.target.value) { picked[e.target.value] = e.target.checked; drawSummary(); drawPanel(); render(); } });
     $("rg-cycle-panel").addEventListener("click", function (e) {
         var a = e.target.getAttribute && e.target.getAttribute("data-act");
-        if (a) { names.forEach(function (k) { picked[k] = a == "all"; }); drawPicker(); render(); }
+        if (a) { names.forEach(function (k) { picked[k] = a == "all"; }); drawPicker(); drawPanel(); render(); }
     });
     document.addEventListener("click", function (e) { if (box.open && e.target.isConnected && !box.contains(e.target)) { box.open = false; } });
     document.addEventListener("keydown", function (e) { if (e.key == "Escape" && box.open) { box.open = false; $("rg-cycle-sum").focus(); } });
-    drawPicker();
 
-    /* sorting: books missing the sort field always go last; ties fall back to author, then title */
+    /* ---------- sorting: books missing the sort field always go last; ties fall back to author, then title ---------- */
     var sortSel = $("rg-sort");
     function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
     function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
     function year(r) { var m = String(r.date || "").match(/-?\d{3,4}/); return m ? +m[0] : null; }
     function byName(x, y) { return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
     function cmp(mode) {
-        function num(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
+        function numc(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
         var rank = { reading: 0, unread: 1, read: 2 };
         return mode == "title" ? function (x, y) { return title(x.title).localeCompare(title(y.title)) || byName(x, y); } :
             mode == "status" ? function (x, y) { return rank[state(x)] - rank[state(y)] || byName(x, y); } :
-            mode == "read-new" ? num(dateRead, -1) : mode == "read-old" ? num(dateRead, 1) :
-            mode == "rating" ? num(rating, -1) : mode == "year-old" ? num(year, 1) : mode == "year-new" ? num(year, -1) : byName;
+            mode == "read-new" ? numc(dateRead, -1) : mode == "read-old" ? numc(dateRead, 1) :
+            mode == "rating" ? numc(rating, -1) : mode == "year-old" ? numc(year, 1) : mode == "year-new" ? numc(year, -1) : byName;
     }
 
+    /* ---------- tiles and blocks ---------- */
     function tile(r) {
         var st = state(r), img = bestCover(r), t = title(r.title), tag = st == "read" ? "Read" : st == "reading" ? "Reading now" : "To read";
         return '<li class="rg-tile rg-' + st + '"><a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
             '<span class="rg-cover">' + (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(t) + '" loading="lazy">' : '<span class="rg-nocover">' + esc(t) + '</span>') +
             (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + '</span>' +
-            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a></li>';
+            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a>' +
+            (editing ? '<button type="button" class="rg-pencil" data-edit="' + esc(r.objectid) + '" aria-label="Edit ' + esc(t) + '" title="Edit status or block">&#9998;</button>' : '') + '</li>';
     }
-    /* upper layer: everything being read now, from any cycle (or none), one tile per title */
-    /* status buttons: each one shows or hides that status; at least one always stays on */
     var show = { unread: true, reading: true, read: true };
     function shown(r) { return show[state(r)]; }
     function renderNow() {
@@ -148,10 +220,10 @@ layout: default
         $("rg-now-grid").innerHTML = now.map(tile).join("");
     }
     function render() {
-        var multi = pickedNames().length > 1, mode = $("rg-group").value, seenK = {};
+        var on = pickedNames(), multi = on.length > 1, one = singleList(), edit1 = editing && !!one, mode = edit1 ? "block" : $("rg-group").value, seenK = {};
         var list = recs.filter(function (r) {
-            var l = String(r.reading_list || "").trim();
-            if (!picked[l]) { return false; }
+            var l = listOf(r);
+            if (!l || !picked[l]) { return false; }
             if (multi) { /* one tile per title: a book and its related copies count once */
                 var k = [r.objectid].concat(related(r).map(function (x) { return x.objectid; })).sort().join("+");
                 if (seenK[k]) { return false; } seenK[k] = 1;
@@ -159,18 +231,27 @@ layout: default
             return true;
         }), blocks = {};
         if (mode == "none") { blocks["All books"] = list; }
-        else { list.forEach(function (r) { var b = mode == "cycle" ? String(r.reading_list).trim() : (r.reading_category || "Other"); (blocks[b] = blocks[b] || []).push(r); }); }
-        var order = mode == "none" ? ["All books"] : mode == "cycle" ? names.filter(function (b) { return blocks[b]; }) :
-            BLOCKS.filter(function (b) { return blocks[b]; }).concat(Object.keys(blocks).filter(function (b) { return BLOCKS.indexOf(b) == -1; }));
+        else { list.forEach(function (r) { var b = mode == "cycle" ? listOf(r) : (r.reading_category || "Other"); (blocks[b] = blocks[b] || []).push(r); }); }
+        var mine = one && meta[one] ? meta[one].blocks : [];
+        if (mode == "block") { mine.forEach(function (b) { if (!blocks[b] && edit1) { blocks[b] = []; } }); }
+        var rest = Object.keys(blocks), order;
+        if (mode == "none") { order = ["All books"]; }
+        else if (mode == "cycle") { order = names.filter(function (b) { return blocks[b]; }); }
+        else {
+            order = mine.filter(function (b) { return blocks[b]; });
+            BLOCKS.concat(rest.sort()).forEach(function (b) { if (blocks[b] && order.indexOf(b) == -1) { order.push(b); } });
+        }
         var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
         $("rg-blocks").innerHTML = order.map(function (b) {
             var full = blocks[b], d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
-            if (!items.length) { return ""; }
-            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + '</ul></section>';
-        }).join("") || '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : pickedNames().length ? "No books in this cycle yet." : "Tick at least one list.") + '</p>';
+            if (!items.length && !edit1) { return ""; }
+            var add = edit1 && b != "Other" ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" data-block="' + esc(b) + '"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + add + '</ul></section>';
+        }).join("") || '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : on.length ? "No books in this cycle yet." : "Tick at least one list.") + '</p>';
     }
+    function refreshAll() { recount(); refreshNames(); drawPicker(); drawPanel(); renderNow(); render(); }
     sortSel.addEventListener("change", render);
     $("rg-group").addEventListener("change", render);
     Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (b) {
@@ -181,7 +262,236 @@ layout: default
             renderNow(); render();
         });
     });
-    renderNow();
-    render();
+
+    /* ---------- editing (admin) ---------- */
+    function say(m, bad) { var e = $("rg-edit-msg"); e.textContent = m || ""; e.className = "rg-edit-msg" + (bad ? " rg-bad" : ""); }
+    function fail(e) { say(e && e.message ? e.message : "That didn't save.", true); }
+    function open(d) { if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } }
+    function close(d) { if (d.close) { d.close(); } else { d.removeAttribute("open"); } }
+    function nextName() {
+        var best = null;
+        Object.keys(meta).concat(Object.keys(cycles)).forEach(function (n) { var m = n.match(/^(.*?)(\d{1,2})( \((\d{4})\))?$/); if (m && m[3] && (!best || +m[2] > best.n)) { best = { p: m[1], n: +m[2], y: +m[4] }; } });
+        return best ? best.p + (best.n + 1) + " (" + (best.y + 1) + ")" : "New list";
+    }
+    function taken(n, except) { var k = n.toLowerCase(); return Object.keys(meta).concat(Object.keys(cycles)).some(function (x) { return x != except && x.toLowerCase() == k; }); }
+    function metaFor(n) { return meta[n] || (meta[n] = { name: n, status: "active", description: "", blocks: [] }); }
+
+    /* list details panel */
+    function drawPanel() {
+        var el = $("rg-ld"), one = singleList();
+        el.hidden = !editing;
+        if (!editing) { el.innerHTML = ""; return; }
+        if (!one) { el.innerHTML = '<p class="ed-hint">Tick one list in the Cycle menu to edit it, or create a new list.</p>'; return; }
+        var m = metaFor(one), n = count(one);
+        el.innerHTML = '<div class="rg-ld-grid">' +
+            '<div><label class="tl-label" for="ld-name">List name</label><input id="ld-name" class="form-control form-control-sm" value="' + esc(one) + '"></div>' +
+            '<div><label class="tl-label" for="ld-status">Status</label><select id="ld-status" class="form-select form-select-sm">' + [["planned", "Planned"], ["active", "Active"], ["done", "Done"]].map(function (s) { return '<option value="' + s[0] + '"' + (m.status == s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select></div>' +
+            '<div class="rg-ld-wide"><label class="tl-label" for="ld-desc">Description</label><input id="ld-desc" class="form-control form-control-sm" value="' + esc(m.description) + '" placeholder="Optional"></div></div>' +
+            '<div class="rg-ld-actions"><button type="button" class="btn btn-sm ed-primary" data-ld="save">Save list details</button> ' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="delete"' + (n ? ' disabled title="Remove its books first"' : '') + '>Delete list</button> ' +
+            '<span class="rg-ld-n">' + n + (n == 1 ? " book" : " books") + '</span></div>' +
+            '<div class="rg-ld-blocks"><label class="tl-label" for="ld-block">Add a block (sub-category)</label><span class="rg-ld-row"><input id="ld-block" class="form-control form-control-sm" placeholder="For example: Theory">' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="block">Add block</button>' +
+            (!m.blocks.length && !n ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="usual">Add the usual blocks</button>' : '') + '</span></div>';
+    }
+    function saveDetails() {
+        var one = singleList(), m = metaFor(one), name = $("ld-name").value.trim(), status = $("ld-status").value, desc = $("ld-desc").value.trim();
+        if (!name) { say("A list needs a name.", true); return; }
+        if (name.toLowerCase() == "unassigned") { say("“Unassigned” is reserved for books with no list.", true); return; }
+        if (name != one && taken(name, one)) { say("There is already a list called “" + name + "”.", true); return; }
+        say("Saving…");
+        var renamed = name != one, p = Promise.resolve(), moved = 0;
+        if (renamed && count(one)) {
+            p = ShelfData.updateCatalogue("Rename reading list: " + one + " to " + name, function (objs) { objs.forEach(function (o) { if (String(o.reading_list || "").trim() == one) { o.reading_list = name; moved++; } }); });
+        }
+        p.then(function () {
+            return ShelfData.updateLists("Update reading list: " + name, function (rows) {
+                var row = rows.filter(function (r) { return r.name == one; })[0];
+                if (!row) { row = { name: one, blocks: m.blocks.join(";") }; rows.push(row); }
+                row.name = name; row.status = status; row.description = desc;
+            });
+        }).then(function () {
+            recs.forEach(function (r) { if (String(r.reading_list || "").trim() == one && renamed) { r.reading_list = name; } });
+            delete meta[one]; meta[name] = { name: name, status: status, description: desc, blocks: m.blocks };
+            if (renamed) { delete picked[one]; picked[name] = true; }
+            refreshAll(); say("Saved to GitHub" + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
+        }).catch(fail);
+    }
+    function createList() {
+        var name = nextName(); say("Creating " + name + "…");
+        ShelfData.updateLists("Add reading list: " + name, function (rows) { if (!rows.some(function (r) { return r.name == name; })) { rows.push({ name: name, status: "planned", description: "", blocks: "" }); } })
+            .then(function () {
+                meta[name] = { name: name, status: "planned", description: "", blocks: [] };
+                Object.keys(picked).forEach(function (k) { delete picked[k]; }); picked[name] = true;
+                refreshAll(); say("Created " + name + ". Rename it below, then add blocks and books.");
+                var i = $("ld-name"); if (i) { i.focus(); i.select(); }
+            }).catch(fail);
+    }
+    function deleteList() {
+        var one = singleList(); if (!one || count(one)) { return; }
+        say("Deleting…");
+        ShelfData.updateLists("Delete reading list: " + one, function (rows) { for (var i = rows.length - 1; i >= 0; i--) { if (rows[i].name == one) { rows.splice(i, 1); } } })
+            .then(function () { delete meta[one]; delete picked[one]; refreshAll(); say("Deleted " + one + "."); }).catch(fail);
+    }
+    function addBlocks(list, add) {
+        var m = metaFor(list), fresh = add.filter(function (b) { return b && m.blocks.indexOf(b) == -1; });
+        if (!fresh.length) { say("That block is already there.", true); return; }
+        say("Adding…");
+        ShelfData.updateLists("Add block " + fresh.join(", ") + " to " + list, function (rows) {
+            var row = rows.filter(function (r) { return r.name == list; })[0];
+            if (!row) { row = { name: list, status: m.status, description: m.description, blocks: "" }; rows.push(row); }
+            var have = String(row.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean);
+            fresh.forEach(function (b) { if (have.indexOf(b) == -1) { have.push(b); } });
+            row.blocks = have.join(";");
+        }).then(function () { m.blocks = m.blocks.concat(fresh); refreshAll(); say("Added " + fresh.join(", ") + "."); }).catch(fail);
+    }
+    $("rg-ld").addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-ld]"); if (!b) { return; }
+        var a = b.getAttribute("data-ld"), one = singleList();
+        if (a == "save") { saveDetails(); }
+        else if (a == "delete") { deleteList(); }
+        else if (a == "block") { var v = $("ld-block").value.trim(); if (v) { addBlocks(one, [v]); } else { say("Type the block's name first.", true); } }
+        else if (a == "usual") { addBlocks(one, BLOCKS.slice()); }
+    });
+    $("rg-ld").addEventListener("keydown", function (e) { if (e.key == "Enter" && e.target.id == "ld-block") { e.preventDefault(); var v = e.target.value.trim(); if (v) { addBlocks(singleList(), [v]); } } });
+    $("rg-newlist").addEventListener("click", createList);
+    $("rg-edit").addEventListener("click", function () {
+        editing = !editing;
+        $("rg-edit").setAttribute("aria-pressed", editing ? "true" : "false"); $("rg-edit").textContent = editing ? "Done editing" : "Edit lists";
+        $("rg-newlist").hidden = !editing; document.querySelector(".rg-page").classList.toggle("rg-editing", editing); say("");
+        refreshAll();
+    });
+
+    /* add a book to a block */
+    var ab = { list: "", block: "", web: [] };
+    function locChip(r) { var l = listOf(r); return l ? "in " + l : r.shelf_location ? "on the shelf, no list" : "no list yet"; }
+    function abCatalogue() {
+        var q = $("rg-ab-q").value.trim().toLowerCase(), toks = q.split(/\s+/).filter(Boolean), out = [];
+        if (q.length >= 2) {
+            out = recs.filter(function (r) {
+                if (listOf(r) == ab.list) { return false; }
+                var hay = (title(r.title) + " " + authors(r.creator) + " " + (r.isbn || "") + " " + r.objectid).toLowerCase();
+                return toks.every(function (t) { return hay.indexOf(t) != -1; });
+            }).sort(function (a, b) { return title(a.title).localeCompare(title(b.title)); }).slice(0, 10);
+        }
+        $("rg-ab-h1").hidden = !out.length;
+        $("rg-ab-cat").innerHTML = out.map(function (r) {
+            var img = bestCover(r);
+            return '<li class="fb-card"><span class="fb-cover">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="fb-nocover">No cover</span>') + '</span>' +
+                '<span class="fb-meta"><strong>' + esc(title(r.title)) + '</strong><br>' + esc(authors(r.creator)) + '<br><small>' + esc([r.publisher, r.date, r.isbn].filter(Boolean).join(" · ")) + '</small><br><small class="fb-src">' + esc(locChip(r)) + '</small></span>' +
+                '<button type="button" class="btn btn-sm ed-primary" data-use="' + esc(r.objectid) + '">' + (listOf(r) ? "Move here" : "Add here") + '</button></li>';
+        }).join("");
+    }
+    function abWebDraw() {
+        var all = $("rg-ab-nc").checked, hidden = 0, html = "";
+        ab.web.forEach(function (x, i) {
+            if (!x.cover && !all) { hidden++; return; }
+            html += '<li class="fb-card"><span class="fb-cover">' + (x.cover ? '<img src="' + esc(x.cover) + '" alt="Cover of ' + esc(x.title) + '" loading="lazy" referrerpolicy="no-referrer">' : '<span class="fb-nocover">No cover</span>') + '</span>' +
+                '<span class="fb-meta"><strong>' + esc(x.title) + '</strong>' + (x.authors.length ? '<br>' + esc(x.authors.join(", ")) : "") +
+                '<br><small>' + esc([x.publisher, x.year, x.pages ? x.pages + " pp." : "", x.language, x.format].filter(Boolean).join(" · ")) + '</small>' + (x.isbn ? '<br><small>ISBN ' + esc(x.isbn) + '</small>' : "") +
+                '<br><small class="fb-src">' + esc(x.source) + '</small></span><button type="button" class="btn btn-sm ed-primary" data-web="' + i + '">Use this edition</button></li>';
+        });
+        $("rg-ab-web").innerHTML = html;
+        $("rg-ab-h2").hidden = !ab.web.length;
+        $("rg-ab-nc-wrap").hidden = !ab.web.some(function (x) { return !x.cover; });
+        if (ab.web.length) { $("rg-ab-msg").textContent = (ab.web.length - hidden) + " editions shown" + (hidden ? ", " + hidden + " without a cover hidden" : "") + "."; }
+    }
+    function openAdd(block) {
+        ab.list = singleList(); ab.block = block; ab.web = [];
+        $("rg-ab-where").textContent = "Adding to " + block + " in " + ab.list + ". Pick a book from your catalogue, or search online for a new one.";
+        $("rg-ab-q").value = ""; $("rg-ab-a").value = ""; $("rg-ab-msg").textContent = ""; $("rg-ab-cat").innerHTML = ""; $("rg-ab-web").innerHTML = "";
+        $("rg-ab-h1").hidden = true; $("rg-ab-h2").hidden = true; $("rg-ab-nc-wrap").hidden = true; $("rg-ab-nc").checked = false;
+        open($("rg-ab")); $("rg-ab-q").focus();
+    }
+    function abBusy(on, msg) { Array.prototype.forEach.call($("rg-ab").querySelectorAll("button"), function (b) { b.disabled = on; }); $("rg-ab-msg").textContent = msg || ""; }
+    function addExisting(id) {
+        var r = by[id]; if (!r) { return; }
+        abBusy(true, "Adding…");
+        ShelfData.updateCatalogue("Add " + title(r.title) + " to " + ab.list + " (" + ab.block + ")", function (objs) {
+            var o = objs.filter(function (x) { return x.objectid == id; })[0]; if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            o.reading_list = ab.list; o.reading_category = ab.block; if (!o.reading_status) { o.reading_status = "To read"; }
+        }).then(function () {
+            r.reading_list = ab.list; r.reading_category = ab.block; if (!r.reading_status) { r.reading_status = "To read"; }
+            close($("rg-ab")); refreshAll(); say("Added “" + title(r.title) + "” to " + ab.block + ". Saved to GitHub.");
+        }).catch(function (e) { abBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function () { abBusy(false, $("rg-ab-msg").textContent); });
+    }
+    function addNew(x) {
+        var ref = by[REF_ID], row = null;
+        function fill(o, id) {
+            KEYS.forEach(function (k) { if (!(k in o)) { o[k] = ""; } });
+            o.objectid = id; o.title = x.title; o.creator = x.authors.map(ShelfData.lastFirst).join("; "); o.isbn = x.isbn; o.publisher = x.publisher; o.date = String(x.firstYear || x.year || "");
+            o.filename = x.cover || ""; o.format = x.cover ? "image/jpeg" : ""; o.type = "Image;StillImage"; o.rights = ref && ref.rights ? ref.rights : "";
+            o.reading_list = ab.list; o.reading_category = ab.block; o.reading_status = "To read";
+            o.record_history = todayISO() + " (Created; A. Mendizabal)";
+            o.notes = "Edition details" + (x.cover ? " and cover" : "") + " from " + x.source + " (" + x.id + "). Check them against the book before relying on them.";
+            return o;
+        }
+        abBusy(true, "Adding…");
+        ShelfData.updateCatalogue("Add book: " + x.title + " to " + ab.list, function (objs, header) {
+            var o = {}; header.forEach(function (k) { o[k] = ""; });
+            row = fill(o, ShelfData.nextId(objs));
+            var last = -1; objs.forEach(function (q, i) { if (q.objectid) { last = i; } });
+            objs.splice(last + 1, 0, row);
+        }).then(function () {
+            var r = {}; KEYS.forEach(function (k) { r[k] = row[k] == null ? "" : row[k]; }); Object.keys(row).forEach(function (k) { r[k] = row[k]; });
+            recs.push(r); by[r.objectid] = r;
+            close($("rg-ab")); refreshAll(); say("Added “" + title(r.title) + "” to " + ab.block + ". Saved to GitHub.");
+        }).catch(function (e) { abBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function () { abBusy(false, $("rg-ab-msg").textContent); });
+    }
+    $("rg-ab-q").addEventListener("input", abCatalogue);
+    $("rg-ab-nc").addEventListener("change", abWebDraw);
+    $("rg-ab-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var q = $("rg-ab-q").value.trim(); if (q.length < 2) { $("rg-ab-msg").textContent = "Type at least two letters of the title."; return; }
+        $("rg-ab-go").disabled = true; $("rg-ab-msg").textContent = "Searching…"; $("rg-ab-web").innerHTML = "";
+        ShelfData.lookup(q, $("rg-ab-a").value.trim()).then(function (j) {
+            ab.web = j.results || []; abWebDraw();
+            var note = (j.notes || []).join(" ");
+            if (!ab.web.length) { $("rg-ab-msg").textContent = "No editions found. Try fewer words, or add the author." + (note ? " " + note : ""); } else if (note) { $("rg-ab-msg").textContent += " " + note; }
+        }).catch(function (err) { $("rg-ab-msg").textContent = err && err.message ? err.message : "The search failed."; }).then(function () { $("rg-ab-go").disabled = false; });
+    });
+    $("rg-ab-cat").addEventListener("click", function (e) { var b = e.target.closest("button[data-use]"); if (b) { addExisting(b.getAttribute("data-use")); } });
+    $("rg-ab-web").addEventListener("click", function (e) { var b = e.target.closest("button[data-web]"); if (b) { addNew(ab.web[+b.getAttribute("data-web")]); } });
+    $("rg-ab-close").addEventListener("click", function () { close($("rg-ab")); });
+
+    /* change a book's status or block, or take it out of the list */
+    var te = { id: "" };
+    function openTile(id) {
+        var r = by[id]; if (!r) { return; }
+        te.id = id;
+        var blocks = (meta[listOf(r)] ? meta[listOf(r)].blocks : []).concat(BLOCKS).filter(function (b, i, a) { return a.indexOf(b) == i; });
+        if (r.reading_category && blocks.indexOf(r.reading_category) == -1) { blocks.push(r.reading_category); }
+        $("rg-te-who").textContent = title(r.title) + " · " + authors(r.creator) + " · " + listOf(r);
+        $("rg-te-status").innerHTML = STATUSES.map(function (s) { return '<option' + (s == (r.reading_status || "To read") ? " selected" : "") + '>' + esc(s) + '</option>'; }).join("");
+        $("rg-te-block").innerHTML = '<option value="">No block</option>' + blocks.map(function (b) { return '<option' + (b == r.reading_category ? " selected" : "") + '>' + esc(b) + '</option>'; }).join("");
+        $("rg-te-rec").href = EDIT_URL + "#id=" + encodeURIComponent(id); $("rg-te-msg").textContent = "";
+        open($("rg-te"));
+    }
+    function teBusy(on, msg) { Array.prototype.forEach.call($("rg-te").querySelectorAll("button"), function (b) { b.disabled = on; }); $("rg-te-msg").textContent = msg || ""; }
+    function changeBook(patch, done) {
+        var r = by[te.id], id = te.id; teBusy(true, "Saving…");
+        ShelfData.updateCatalogue("Update " + title(r.title) + " (reading list)", function (objs) {
+            var o = objs.filter(function (x) { return x.objectid == id; })[0]; if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            Object.keys(patch).forEach(function (k) { o[k] = patch[k]; });
+            if (patch.reading_status == "Done" && !o.date_read) { o.date_read = todayUS(); }
+            if (patch.reading_status == "Currently reading" && !o.date_started) { o.date_started = todayUS(); }
+        }).then(function () {
+            Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
+            if (patch.reading_status == "Done" && !r.date_read) { r.date_read = todayUS(); }
+            if (patch.reading_status == "Currently reading" && !r.date_started) { r.date_started = todayUS(); }
+            close($("rg-te")); refreshAll(); say(done + " Saved to GitHub.");
+        }).catch(function (e) { teBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function () { teBusy(false, $("rg-te-msg").textContent); });
+    }
+    $("rg-te-save").addEventListener("click", function () { changeBook({ reading_status: $("rg-te-status").value, reading_category: $("rg-te-block").value }, "Updated “" + title(by[te.id].title) + "”."); });
+    $("rg-te-remove").addEventListener("click", function () { changeBook({ reading_list: "Unassigned" }, "Removed “" + title(by[te.id].title) + "” from the list."); });
+    $("rg-te-close").addEventListener("click", function () { close($("rg-te")); });
+
+    $("rg-blocks").addEventListener("click", function (e) {
+        var a = e.target.closest("button[data-block]"), p = e.target.closest("button[data-edit]");
+        if (a) { openAdd(a.getAttribute("data-block")); } else if (p) { openTile(p.getAttribute("data-edit")); }
+    });
+    $("rg-now-grid").addEventListener("click", function (e) { var p = e.target.closest("button[data-edit]"); if (p) { openTile(p.getAttribute("data-edit")); } });
+
+    drawPicker(); renderNow(); render();
 })();
 </script>

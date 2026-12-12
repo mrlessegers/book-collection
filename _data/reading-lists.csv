@@ -1,8 +1,8 @@
-name,status,description
-SciFutural 1 (2022),done,
-SciFutural 2 (2023),done,
-SciFutural 3 (2024),done,
-SciFutural 4 (2025),done,
-SciFutural 5 (2026),active,
-SciFutural 6 (2027),planned,
-Pride Month 2024,done,Books for Pride Month 2024.
+name,status,description,blocks
+SciFutural 1 (2022),done,,
+SciFutural 2 (2023),done,,
+SciFutural 3 (2024),done,,
+SciFutural 4 (2025),done,,
+SciFutural 5 (2026),active,,
+SciFutural 6 (2027),planned,,
+Pride Month 2024,done,Books for Pride Month 2024.,

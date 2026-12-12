@@ -3,6 +3,4 @@
 # Hiding is a convenience; the real protection is that saving needs the server-side login.
 protected:
   - /edit.html
-  - /reading-list.html
   - /duplicates.html
-  - /lists.html
