@@ -39,11 +39,11 @@ layout: default
             <p id="rg-progress-text" class="rl-progress-text"></p>
             <div class="rl-bar" role="progressbar" aria-label="Books read in this cycle" aria-valuemin="0" aria-valuemax="100"><span id="rg-bar-fill"></span></div>
         </div>
-        <ul class="rg-legend list-unstyled" aria-label="Key">
-            <li><span class="rg-swatch rg-sw-unread" aria-hidden="true"></span>To read</li>
-            <li><span class="rg-swatch rg-sw-reading" aria-hidden="true"></span>Reading now</li>
-            <li><span class="rg-swatch rg-sw-read" aria-hidden="true"></span>Read</li>
-        </ul>
+        <div class="rg-legend" role="group" aria-label="Show books by status">
+            <button type="button" class="rg-chip" data-st="unread" aria-pressed="true"><span class="rg-swatch rg-sw-unread" aria-hidden="true"></span>To read</button>
+            <button type="button" class="rg-chip" data-st="reading" aria-pressed="true"><span class="rg-swatch rg-sw-reading" aria-hidden="true"></span>Reading now</button>
+            <button type="button" class="rg-chip" data-st="read" aria-pressed="true"><span class="rg-swatch rg-sw-read" aria-hidden="true"></span>Read</button>
+        </div>
     </div>
 
     <section id="rg-now" class="rg-now" aria-labelledby="rg-now-title" hidden>
@@ -114,11 +114,15 @@ layout: default
             '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a></li>';
     }
     /* upper layer: everything being read now, from any cycle (or none), one tile per title */
+    /* status buttons: each one shows or hides that status; at least one always stays on */
+    var show = { unread: true, reading: true, read: true };
+    function shown(r) { return show[state(r)]; }
     function renderNow() {
         var seen = {}, now = recs.filter(function (r) { return r.reading_status == "Currently reading"; }).filter(function (r) {
             var ids = [r.objectid].concat(related(r).map(function (x) { return x.objectid; })).sort(), k = ids.join("+");
             if (seen[k]) { return false; } seen[k] = 1; return true;
         });
+        now = now.filter(shown);
         $("rg-now").hidden = !now.length;
         $("rg-now-n").textContent = now.length;
         $("rg-now-grid").innerHTML = now.map(tile).join("");
@@ -142,13 +146,22 @@ layout: default
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
         $("rg-blocks").innerHTML = order.map(function (b) {
-            var items = blocks[b].slice().sort(cmp(sortSel.value)), d = items.filter(function (r) { return state(r) == "read"; }).length;
-            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + items.length + ' read</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + '</ul></section>';
-        }).join("") || '<p class="ed-empty">No books in this cycle yet.</p>';
+            var full = blocks[b], d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
+            if (!items.length) { return ""; }
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + '</ul></section>';
+        }).join("") || '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : "No books in this cycle yet.") + '</p>';
     }
     sel.addEventListener("change", render);
     sortSel.addEventListener("change", render);
     $("rg-group").addEventListener("change", render);
+    Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (b) {
+        b.addEventListener("click", function () {
+            var k = b.getAttribute("data-st"); show[k] = !show[k];
+            if (!show.unread && !show.reading && !show.read) { show = { unread: true, reading: true, read: true }; }
+            Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (c) { c.setAttribute("aria-pressed", show[c.getAttribute("data-st")] ? "true" : "false"); });
+            renderNow(); render();
+        });
+    });
     renderNow();
     render();
 })();
