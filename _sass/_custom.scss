@@ -1915,3 +1915,29 @@ table .timeline-thumb { max-height: 160px; }
 .fb-meta { font-size: 0.9rem; line-height: 1.35; }
 .fb-src { color: var(--ink-muted, #6b6558); }
 @media (max-width: 575.98px) { .fb-form { grid-template-columns: 1fr; } .fb-card { grid-template-columns: 3.5rem 1fr; } .fb-card button { grid-column: 1 / -1; } }
+
+.rg-editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.5rem 0 0; }
+.rg-edit-msg { font-size: 0.85rem; color: var(--ink-muted, #6b6558); }
+.rg-bad { color: #a32d2d; }
+.rg-ld { margin: 0 0 1.5rem; padding: 0.9rem 1rem; border: 1px dashed var(--rule-strong); border-radius: 6px; background: rgba(255, 255, 255, 0.5); }
+.rg-ld-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem; margin: 0 0 0.75rem; }
+.rg-ld-wide { grid-column: 1 / -1; }
+.rg-ld-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.9rem; }
+.rg-ld-n { font-size: 0.85rem; color: var(--ink-muted, #6b6558); }
+.rg-ld-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rg-ld-row input { max-width: 16rem; }
+.rg-tile { position: relative; }
+.rg-pencil { position: absolute; top: 0.3rem; right: 0.3rem; z-index: 3; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 1px solid var(--rule-strong); background: #fff; color: #2b2118; cursor: pointer; font-size: 0.95rem; line-height: 1; padding: 0; }
+.rg-pencil:hover, .rg-pencil:focus-visible { background: var(--accent); color: #fff; }
+.rg-addbtn { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rg-add .rg-cover { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--rule-strong); background: transparent; }
+.rg-plus { font-size: 2.2rem; color: var(--ink-muted, #6b6558); line-height: 1; }
+.rg-addbtn:hover .rg-cover, .rg-addbtn:focus-visible .rg-cover { border-color: var(--accent); }
+.rg-addbtn:hover .rg-plus { color: var(--accent); }
+.rg-login-link { margin: 2rem 0 0; font-size: 0.8rem; color: var(--ink-muted, #6b6558); }
+html.is-admin .rg-login-link { display: none; }
+.rg-ab-h { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.rg-ab-form { grid-template-columns: 1fr 1fr auto; }
+.rg-te-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0 0 0.75rem; }
+.rg-te-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+@media (max-width: 575.98px) { .rg-ld-grid, .rg-te-grid, .rg-ab-form { grid-template-columns: 1fr; } }
