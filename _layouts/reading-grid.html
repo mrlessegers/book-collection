@@ -14,6 +14,19 @@ layout: default
             <label class="tl-label" for="rg-cycle">Cycle</label>
             <select id="rg-cycle" class="form-select"></select>
         </div>
+        <div class="rg-cycle rg-sort">
+            <label class="tl-label" for="rg-sort">Sort by</label>
+            <select id="rg-sort" class="form-select">
+                <option value="author">Author (A to Z)</option>
+                <option value="title">Title (A to Z)</option>
+                <option value="status">Status (reading, to read, read)</option>
+                <option value="read-new">Date finished (newest first)</option>
+                <option value="read-old">Date finished (oldest first)</option>
+                <option value="rating">Rating (highest first)</option>
+                <option value="year-old">Year published (oldest first)</option>
+                <option value="year-new">Year published (newest first)</option>
+            </select>
+        </div>
         <div class="rg-progress" aria-live="polite">
             <p id="rg-progress-text" class="rl-progress-text"></p>
             <div class="rl-bar" role="progressbar" aria-label="Books read in this cycle" aria-valuemin="0" aria-valuemax="100"><span id="rg-bar-fill"></span></div>
@@ -69,6 +82,21 @@ layout: default
     sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + ' (' + cycles[n] + ')</option>'; }).join("");
     sel.value = names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0] || "";
 
+    /* sorting: books missing the sort field always go last; ties fall back to author, then title */
+    var sortSel = $("rg-sort");
+    function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
+    function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
+    function year(r) { var m = String(r.date || "").match(/-?\d{3,4}/); return m ? +m[0] : null; }
+    function byName(x, y) { return String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
+    function cmp(mode) {
+        function num(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
+        var rank = { reading: 0, unread: 1, read: 2 };
+        return mode == "title" ? function (x, y) { return title(x.title).localeCompare(title(y.title)) || byName(x, y); } :
+            mode == "status" ? function (x, y) { return rank[state(x)] - rank[state(y)] || byName(x, y); } :
+            mode == "read-new" ? num(dateRead, -1) : mode == "read-old" ? num(dateRead, 1) :
+            mode == "rating" ? num(rating, -1) : mode == "year-old" ? num(year, 1) : mode == "year-new" ? num(year, -1) : byName;
+    }
+
     function tile(r) {
         var st = state(r), img = bestCover(r), t = title(r.title), tag = st == "read" ? "Read" : st == "reading" ? "Reading now" : "To read";
         return '<li class="rg-tile rg-' + st + '"><a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
@@ -94,11 +122,12 @@ layout: default
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
         $("rg-blocks").innerHTML = order.map(function (b) {
-            var items = blocks[b].slice().sort(function (x, y) { return String(x.creator).localeCompare(String(y.creator)) || String(x.title).localeCompare(String(y.title)); }), d = items.filter(function (r) { return state(r) == "read"; }).length;
+            var items = blocks[b].slice().sort(cmp(sortSel.value)), d = items.filter(function (r) { return state(r) == "read"; }).length;
             return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + items.length + ' read</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + '</ul></section>';
         }).join("") || '<p class="ed-empty">No books in this cycle yet.</p>';
     }
     sel.addEventListener("change", render);
+    sortSel.addEventListener("change", render);
     renderNow();
     render();
 })();
