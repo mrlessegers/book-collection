@@ -88,6 +88,11 @@ layout: default
         <ul id="rg-ab-web" class="fb-results list-unstyled"></ul>
         <details id="rg-ab-hand" class="rg-hand">
             <summary>Can't find the edition? Add it by hand</summary>
+            <div class="rg-cat-links">
+                <span class="rg-cat-lab">Look it up in a Philippine catalogue (opens in a new tab), then copy the details below</span>
+                <a id="hd-nlp" class="rg-cat-link" target="_blank" rel="noopener noreferrer" href="https://koha.nlp.gov.ph/">National Library of the Philippines</a>
+                <a id="hd-tuklas" class="rg-cat-link" target="_blank" rel="noopener noreferrer" href="https://tuklas.up.edu.ph/">UP Libraries Tuklas</a>
+            </div>
             <div class="rg-hand-grid">
                 <div class="rg-hand-wide"><label class="tl-label" for="hd-title">Title</label><input id="hd-title" class="form-control form-control-sm"></div>
                 <div><label class="tl-label" for="hd-author">Author</label><input id="hd-author" class="form-control form-control-sm" placeholder="Ursula K. Le Guin"></div>
@@ -452,12 +457,18 @@ layout: default
             close($("rg-ab")); refreshAll(); say("Added “" + title(r.title) + "” to " + ab.block + ". Saved to GitHub.");
         }).catch(function (e) { abBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function () { abBusy(false, $("rg-ab-msg").textContent); });
     }
+    function catLinks() {
+        var q = ($("hd-title").value || $("rg-ab-q").value).trim(), e = encodeURIComponent(q);
+        $("hd-nlp").href = q ? "https://koha.nlp.gov.ph/cgi-bin/koha/opac-search.pl?q=" + e : "https://koha.nlp.gov.ph/";
+        $("hd-tuklas").href = q ? "https://tuklas.up.edu.ph/Search/Results?type=AllFields&lookfor=" + e : "https://tuklas.up.edu.ph/";
+    }
+    $("rg-ab-q").addEventListener("input", catLinks); $("hd-title").addEventListener("input", catLinks); $("rg-ab-hand").addEventListener("toggle", catLinks);
     function openHand(q) {
         var isn = /^(\d{13}|\d{9}[\dXx])$/.test(q.replace(/[\s-]/g, ""));
         if (!$("hd-title").value && !isn) { $("hd-title").value = q; }
         if (!$("hd-isbn").value && isn) { $("hd-isbn").value = q.replace(/[\s-]/g, ""); }
         if (!$("hd-author").value) { $("hd-author").value = $("rg-ab-a").value.trim(); }
-        $("rg-ab-hand").open = true;
+        $("rg-ab-hand").open = true; catLinks();
     }
     $("hd-add").addEventListener("click", function () {
         var t = $("hd-title").value.trim(); if (!t) { $("rg-ab-msg").textContent = "Type the title first."; $("hd-title").focus(); return; }
