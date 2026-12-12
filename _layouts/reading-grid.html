@@ -1,6 +1,6 @@
 ---
 # Public reading list as a cover grid. Reads _data/{{ site.metadata }}.csv only; nothing is edited here.
-#   - Cycle = reading_list ("Cycle 5 (2026)"), block = reading_category (Goosebumps, SF Masterworks, ...).
+#   - Cycle = reading_list ("SciFutural 5 (2026)"), block = reading_category (Goosebumps, SF Masterworks, ...).
 #   - Read (reading_status "Done", on the book or on a related record) = tinted cover; unread = full colour;
 #     currently reading = full colour with a ring.
 #   - Managing statuses and cycles happens on the admin page /reading-list.html.
@@ -52,7 +52,7 @@ layout: default
     var ALL = {{ site.data[site.metadata] | jsonify }};
     var ITEM_URL = {{ '/item.html' | relative_url | jsonify }}, COVER_DIR = {{ '/objects/' | relative_url | jsonify }};
     var BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
-    var DEFAULT_CYCLE = "Cycle 5 (2026)";
+    var DEFAULT_CYCLE = "SciFutural 5 (2026)";
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function title(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
