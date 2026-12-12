@@ -43,6 +43,7 @@ layout: default
     "use strict";
     var ALL = {{ site.data[site.metadata] | jsonify }};
     var VOCAB = {{ site.data.shelf-vocabulary | jsonify }};
+    var LISTS = {{ site.data["reading-lists"] | jsonify }};
     var ITEM_URL = "{{ '/item.html' | relative_url }}";
     var EDIT_URL = "{{ '/edit.html' | relative_url }}";
     var COVER_DIR = "{{ '/objects/' | relative_url }}";
@@ -92,8 +93,10 @@ layout: default
     function findCycles() {
         var seen = {};
         recs.forEach(function(r){ var l = cycleKey(cur(r).reading_list); if (l && l.toLowerCase() != "unassigned") { seen[l] = (seen[l] || 0) + 1; } });
+        /* lists created on the Reading lists page show up here even before they have any book */
+        (LISTS || []).forEach(function(l){ var n = cycleKey(l.name); if (n && !(n in seen)) { seen[n] = 0; } });
         cycles = Object.keys(seen).sort(function(a, b) {
-            var na = +(a.match(/(\d+)/) || [0, 0])[1], nb = +(b.match(/(\d+)/) || [0, 0])[1];
+            var na = +(a.match(/\b(\d{1,2})\b/) || [0, 0])[1], nb = +(b.match(/\b(\d{1,2})\b/) || [0, 0])[1];
             return nb - na || a.localeCompare(b);
         });
     }

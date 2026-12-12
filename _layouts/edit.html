@@ -76,6 +76,7 @@ layout: default
     "use strict";
     var ALL = {{ site.data[site.metadata] | jsonify }};
     var VOCAB = {{ site.data.shelf-vocabulary | jsonify }};
+    var LISTS = {{ site.data["reading-lists"] | jsonify }};
     var CSV_PATH = "_data/{{ site.metadata }}.csv";
     var COVER_DIR = "{{ '/objects/' | relative_url }}";
     var ITEM_URL = "{{ '/item.html' | relative_url }}";
@@ -127,7 +128,7 @@ layout: default
     });
     var suggest = {
         subject: distinct(REAL, "subject", true), subcollection: distinct(REAL, "subcollection"), shelf_location: distinct(REAL, "shelf_location"),
-        mode_acquisition: distinct(REAL, "mode_acquisition"), previous_owner: distinct(REAL, "previous_owner"), reading_list: distinct(REAL, "reading_list"),
+        mode_acquisition: distinct(REAL, "mode_acquisition"), previous_owner: distinct(REAL, "previous_owner"), reading_list: distinct(REAL.concat((LISTS || []).map(function(l){ return { reading_list: l.name }; })), "reading_list"),
         publisher: distinct(REAL, "publisher"), creator: distinct(REAL.map(function(r){ return { c: parts(r.creator).map(function(n){ return n.replace(/\s*\([^)]*\)/, "").trim(); }).join(";") }; }), "c", true)
     };
     var editorName = (mode(REAL, "record_history").match(/\(Created; ([^)]+)\)/) || [0, "A. Mendizabal"])[1];
