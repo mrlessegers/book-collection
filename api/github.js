@@ -1,8 +1,8 @@
 // Saves from the record editor. The browser never sees the GitHub token: it asks this function,
-// which checks the admin cookie, only allows the catalogue CSV and cover images, and adds the token.
+// which checks the admin cookie, only allows the catalogue CSV, the merge-decisions CSV and cover images, and adds the token.
 const A = require("./_auth");
 
-const CONTENTS = /^\/contents\/(_data\/adrians-shelf-metadata\.csv|objects\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp))$/;
+const CONTENTS = /^\/contents\/(_data\/adrians-shelf-metadata\.csv|_data\/merge-decisions\.csv|objects\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp))$/;
 const BLOB = /^\/git\/blobs\/[0-9a-f]{40}$/;
 
 module.exports = async function (req, res) {
