@@ -1,0 +1,172 @@
+---
+# Reading lists (admin). Create future lists and edit current ones.
+#   - A list is a name in _data/reading-lists.csv (name, status, description). Books join a list through their "reading_list" field.
+#   - Renaming a list also renames it on every book that is in it (the catalogue CSV is updated in the same save).
+#   - Saves to GitHub through /api/github (admin login needed). A list that still has books cannot be deleted.
+layout: default
+---
+<div class="container py-4 ls-page">
+    {{ content }}
+    <p id="ls-status" class="ed-banner" role="status" aria-live="polite">Loading the lists from GitHub&hellip;</p>
+    <div class="ls-bar">
+        <button type="button" id="ls-new" class="btn btn-outline-secondary btn-sm">+ New list</button>
+        <button type="button" id="ls-save" class="btn btn-sm ed-primary">Save changes</button>
+        <span id="ls-dirty" class="ls-dirty" aria-live="polite"></span>
+    </div>
+    <div class="rl-table-wrap">
+        <table class="rl-table ls-table">
+            <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Books</th><th scope="col">Description</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="ls-body"></tbody>
+        </table>
+    </div>
+    <p class="ed-hint">Planned lists show up in the editor&rsquo;s Reading list menu and on the Manage reading list page straight away. The public Reading page lists a cycle once it has at least one book.</p>
+</div>
+<script>
+(function () {
+    "use strict";
+    var CSV_PATH = "_data/{{ site.metadata }}.csv", LISTS_PATH = "_data/reading-lists.csv", API = {{ '/api/github' | relative_url | jsonify }};
+    var STATUSES = [["planned", "Planned"], ["active", "Active"], ["done", "Done"]];
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function say(m) { $("ls-status").textContent = m; $("ls-status").hidden = !m; }
+
+    function parseCSV(text) {
+        var rows = [], row = [], f = "", q = false, i = 0, c;
+        if (text.charCodeAt(0) == 0xFEFF) { text = text.slice(1); }
+        for (; i < text.length; i++) {
+            c = text[i];
+            if (q) { if (c == '"') { if (text[i + 1] == '"') { f += '"'; i++; } else { q = false; } } else { f += c; } }
+            else if (c == '"') { q = true; }
+            else if (c == ",") { row.push(f); f = ""; }
+            else if (c == "\n" || c == "\r") { if (c == "\r" && text[i + 1] == "\n") { i++; } row.push(f); f = ""; rows.push(row); row = []; }
+            else { f += c; }
+        }
+        if (f !== "" || row.length) { row.push(f); rows.push(row); }
+        return rows;
+    }
+    function csvCell(v) { v = v == null ? "" : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    function toCSV(header, rows, bom, eol) {
+        return (bom ? "﻿" : "") + [header.map(csvCell).join(",")].concat(rows.map(function (r) { return header.map(function (h) { return csvCell(r[h]); }).join(","); })).join(eol) + eol;
+    }
+    function b64FromBytes(bytes) { var s = "", i; for (i = 0; i < bytes.length; i += 0x8000) { s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); } return btoa(s); }
+    function bytesFromB64(b) { var s = atob(b.replace(/\s/g, "")), a = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) { a[i] = s.charCodeAt(i); } return a; }
+    function gh(path, opts) {
+        opts = opts || {};
+        return fetch(API, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Shelf": "1" }, body: JSON.stringify({ method: opts.method || "GET", path: path.split("?")[0], body: opts.body }) })
+            .then(function (r) {
+                if (r.status == 404 && opts.allow404) { return null; }
+                if (!r.ok) { return r.json().catch(function () { return {}; }).then(function (j) { var e = new Error(r.status == 401 ? "Your admin session has ended. Log in again." : r.status == 409 || r.status == 422 ? "The file changed on GitHub while you were editing. Reload the page and try again." : (j && j.message) || "GitHub said no (" + r.status + ")."); throw e; }); }
+                return r.json();
+            });
+    }
+    function readFile(path, allow404) {
+        return gh("/contents/" + path, { allow404: allow404 }).then(function (j) {
+            if (!j) { return null; }
+            if (j.content) { return { sha: j.sha, bytes: bytesFromB64(j.content) }; }
+            return gh("/git/blobs/" + j.sha).then(function (b) { return { sha: j.sha, bytes: bytesFromB64(b.content) }; });
+        });
+    }
+    function decode(bytes) { return new TextDecoder("utf-8").decode(bytes); }
+    function eolOf(bytes) { return decode(bytes.subarray(0, 4000)).indexOf("\r\n") != -1 ? "\r\n" : "\n"; }
+    function put(path, text, sha, msg) { return gh("/contents/" + path, { method: "PUT", body: { message: msg, content: b64FromBytes(new TextEncoder().encode(text)), sha: sha || undefined } }); }
+    function objsOf(rows) { var h = rows[0]; return { header: h, objs: rows.slice(1).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = r[i] == null ? "" : r[i]; }); return o; }) }; }
+
+    var rows = [], counts = {}, saved = "";
+    function num(n) { return +((String(n).match(/\b(\d{1,2})\b/) || [0, 0])[1]); }
+    function nextName() {
+        var best = null;
+        rows.forEach(function (r) { var m = r.name.match(/^(.*?)(\d{1,2})( \((\d{4})\))?$/); if (m && m[3] && (!best || +m[2] > best.n)) { best = { p: m[1], n: +m[2], y: +m[4] }; } });
+        return best ? best.p + (best.n + 1) + " (" + (best.y + 1) + ")" : "New list";
+    }
+    function snapshot() { return JSON.stringify(rows.map(function (r) { return [r.orig, r.name, r.status, r.description, !!r.del]; })); }
+    function problems() {
+        var seen = {}, out = [];
+        rows.filter(function (r) { return !r.del; }).forEach(function (r) {
+            var n = r.name.trim(), k = n.toLowerCase();
+            if (!n) { out.push("Every list needs a name."); }
+            else if (k == "unassigned") { out.push("“Unassigned” is reserved for books with no list."); }
+            else if (seen[k]) { out.push("Two lists are called “" + n + "”."); }
+            seen[k] = 1;
+        });
+        return out;
+    }
+    function refresh() {
+        var d = snapshot() != saved, p = problems();
+        $("ls-dirty").textContent = p.length ? p[0] : d ? "Unsaved changes" : "All changes saved";
+        $("ls-dirty").className = "ls-dirty" + (p.length ? " ls-bad" : "");
+        $("ls-save").disabled = !d || p.length > 0;
+        Array.prototype.forEach.call(document.querySelectorAll("[data-i]"), function (tr) {
+            var r = rows[+tr.getAttribute("data-i")], n = r.orig && r.name.trim() != r.orig ? (counts[r.orig] || 0) : 0, note = tr.querySelector(".ls-note");
+            note.textContent = r.del ? "Will be removed" : n ? "Renames " + n + (n == 1 ? " book" : " books") : r.orig ? "" : "New";
+            tr.className = r.del ? "ls-del" : "";
+        });
+    }
+    function draw() {
+        var order = rows.map(function (r, i) { return i; }).sort(function (a, b) { return num(rows[b].name) - num(rows[a].name) || rows[a].name.localeCompare(rows[b].name); });
+        $("ls-body").innerHTML = order.map(function (i) {
+            var r = rows[i], n = counts[r.orig || ""] || 0;
+            return '<tr data-i="' + i + '"><td><input class="form-control form-control-sm" data-k="name" value="' + esc(r.name) + '" aria-label="List name"><span class="ls-note"></span></td>' +
+                '<td><select class="form-select form-select-sm" data-k="status" aria-label="Status">' + STATUSES.map(function (s) { return '<option value="' + s[0] + '"' + (r.status == s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select></td>' +
+                '<td class="ls-n">' + n + '</td>' +
+                '<td><input class="form-control form-control-sm" data-k="description" value="' + esc(r.description) + '" aria-label="Description" placeholder="Optional"></td>' +
+                '<td><button type="button" class="ed-link" data-act="del"' + (n ? ' disabled title="Move or unassign its books first"' : '') + '>' + (r.del ? "Undo" : "Delete") + '</button></td></tr>';
+        }).join("") || '<tr><td colspan="5">No lists yet.</td></tr>';
+        refresh();
+    }
+    $("ls-body").addEventListener("input", function (e) {
+        var tr = e.target.closest("tr"), k = e.target.getAttribute("data-k"); if (!tr || !k) { return; }
+        rows[+tr.getAttribute("data-i")][k] = e.target.value; refresh();
+    });
+    $("ls-body").addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-act]"), tr = e.target.closest("tr"); if (!b || !tr) { return; }
+        var r = rows[+tr.getAttribute("data-i")];
+        if (!r.orig && !r.fromData) { rows.splice(+tr.getAttribute("data-i"), 1); } else { r.del = !r.del; }
+        draw();
+    });
+    $("ls-new").addEventListener("click", function () {
+        rows.push({ orig: "", name: nextName(), status: "planned", description: "", del: false }); draw();
+        var inputs = $("ls-body").querySelectorAll('input[data-k="name"]'), last = null;
+        Array.prototype.forEach.call(inputs, function (el) { if (rows[+el.closest("tr").getAttribute("data-i")].name == rows[rows.length - 1].name && !rows[+el.closest("tr").getAttribute("data-i")].orig) { last = el; } });
+        if (last) { last.focus(); last.select(); }
+    });
+
+    function load() {
+        return Promise.all([readFile(CSV_PATH), readFile(LISTS_PATH, true)]).then(function (a) {
+            var cat = objsOf(parseCSV(decode(a[0].bytes))).objs.filter(function (o) { return o.objectid; });
+            counts = {};
+            cat.forEach(function (o) { var l = (o.reading_list || "").trim(); if (l && l.toLowerCase() != "unassigned") { counts[l] = (counts[l] || 0) + 1; } });
+            var fromFile = a[1] ? objsOf(parseCSV(decode(a[1].bytes))).objs.filter(function (o) { return o.name; }) : [], have = {};
+            rows = fromFile.map(function (o) { have[o.name] = 1; return { orig: o.name, name: o.name, status: o.status || "active", description: o.description || "", del: false }; });
+            Object.keys(counts).forEach(function (n) { if (!have[n]) { rows.push({ orig: n, name: n, status: "active", description: "", del: false, fromData: true }); } });
+            saved = snapshot(); say(""); draw();
+            var extra = rows.filter(function (r) { return r.fromData; }).length;
+            if (extra) { say(extra + (extra == 1 ? " list is" : " lists are") + " used by books but not in the lists file yet. Save to add " + (extra == 1 ? "it" : "them") + "."); }
+        }).catch(function (e) { say(e && e.message ? e.message : "Could not load the lists."); });
+    }
+
+    var busy = false;
+    $("ls-save").addEventListener("click", function () {
+        if (busy || problems().length) { return; }
+        busy = true; $("ls-save").disabled = true; say("Saving…");
+        var live = rows.filter(function (r) { return !r.del; }).map(function (r) { return { orig: r.orig, name: r.name.trim(), status: r.status, description: r.description.trim() }; });
+        var renames = live.filter(function (r) { return r.orig && r.name != r.orig && counts[r.orig]; }), renamedBooks = 0;
+        var chain = Promise.resolve();
+        if (renames.length) {
+            chain = readFile(CSV_PATH).then(function (file) {
+                var parsed = objsOf(parseCSV(decode(file.bytes))), map = {}, bom = file.bytes[0] == 0xEF && file.bytes[1] == 0xBB;
+                renames.forEach(function (r) { map[r.orig] = r.name; });
+                parsed.objs.forEach(function (o) { var l = (o.reading_list || "").trim(); if (map[l]) { o.reading_list = map[l]; renamedBooks++; } });
+                return put(CSV_PATH, toCSV(parsed.header, parsed.objs, bom, eolOf(file.bytes)), file.sha, "Rename reading list" + (renames.length > 1 ? "s" : "") + ": " + renames.map(function (r) { return r.orig + " to " + r.name; }).join("; ") + " (" + renamedBooks + " records)");
+            });
+        }
+        chain.then(function () { return readFile(LISTS_PATH, true); }).then(function (file) {
+            var text = toCSV(["name", "status", "description"], live, false, file ? eolOf(file.bytes) : "\r\n");
+            return put(LISTS_PATH, text, file ? file.sha : null, "Update reading lists (" + live.length + " lists)");
+        }).then(function () { return load(); }).then(function () {
+            say("Saved to GitHub" + (renamedBooks ? "; " + renamedBooks + " books renamed" : "") + ". The live site updates after Vercel redeploys.");
+        }).catch(function (e) { say(e && e.message ? e.message : "Could not save."); refresh(); })
+          .then(function () { busy = false; refresh(); });
+    });
+    load();
+})();
+</script>
