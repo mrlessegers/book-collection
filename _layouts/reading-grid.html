@@ -76,7 +76,7 @@ layout: default
         </div>
         <p id="rg-ab-where" class="ed-hint"></p>
         <form id="rg-ab-form" class="fb-form rg-ab-form" autocomplete="off">
-            <div><label class="tl-label" for="rg-ab-q">Title</label><input type="search" id="rg-ab-q" class="form-control form-control-sm" placeholder="Start typing a title" required></div>
+            <div><label class="tl-label" for="rg-ab-q">Title or ISBN</label><input type="search" id="rg-ab-q" class="form-control form-control-sm" placeholder="Start typing a title, or paste an ISBN" required></div>
             <div><label class="tl-label" for="rg-ab-a">Author (optional)</label><input type="search" id="rg-ab-a" class="form-control form-control-sm" placeholder="Le Guin"></div>
             <button type="submit" id="rg-ab-go" class="btn btn-sm ed-primary">Search online</button>
         </form>
@@ -86,6 +86,19 @@ layout: default
         <h3 class="rg-ab-h" id="rg-ab-h2" hidden>Editions from Open Library and Google Books</h3>
         <label class="ed-check" id="rg-ab-nc-wrap" hidden><input type="checkbox" id="rg-ab-nc"> Also show editions without a cover</label>
         <ul id="rg-ab-web" class="fb-results list-unstyled"></ul>
+        <details id="rg-ab-hand" class="rg-hand">
+            <summary>Can't find the edition? Add it by hand</summary>
+            <div class="rg-hand-grid">
+                <div class="rg-hand-wide"><label class="tl-label" for="hd-title">Title</label><input id="hd-title" class="form-control form-control-sm"></div>
+                <div><label class="tl-label" for="hd-author">Author</label><input id="hd-author" class="form-control form-control-sm" placeholder="Ursula K. Le Guin"></div>
+                <div><label class="tl-label" for="hd-isbn">ISBN (optional)</label><input id="hd-isbn" class="form-control form-control-sm"></div>
+                <div><label class="tl-label" for="hd-pub">Publisher (optional)</label><input id="hd-pub" class="form-control form-control-sm"></div>
+                <div><label class="tl-label" for="hd-year">Year (optional)</label><input id="hd-year" class="form-control form-control-sm" inputmode="numeric"></div>
+                <div class="rg-hand-wide"><label class="tl-label" for="hd-cover">Cover image link (optional)</label><input id="hd-cover" class="form-control form-control-sm" placeholder="https://..."></div>
+            </div>
+            <p class="ed-hint">No cover is fine: the tile shows the title. You can add your own photo later in the full record.</p>
+            <button type="button" id="hd-add" class="btn btn-sm ed-primary">Add this book</button>
+        </details>
     </dialog>
 
     <dialog id="rg-te" class="ed-dialog" aria-labelledby="rg-te-title">
@@ -366,11 +379,12 @@ layout: default
     var ab = { list: "", block: "", web: [] };
     function locChip(r) { var l = listOf(r); return l ? "in " + l : r.shelf_location ? "on the shelf, no list" : "no list yet"; }
     function abCatalogue() {
-        var q = $("rg-ab-q").value.trim().toLowerCase(), toks = q.split(/\s+/).filter(Boolean), out = [];
+        var q = $("rg-ab-q").value.trim().toLowerCase(), toks = q.split(/\s+/).filter(Boolean), out = [], dg = q.replace(/[\s-]/g, "");
+        if (/^(\d{13}|\d{9}x)$/.test(dg)) { toks = [dg]; }
         if (q.length >= 2) {
             out = recs.filter(function (r) {
                 if (listOf(r) == ab.list) { return false; }
-                var hay = (title(r.title) + " " + authors(r.creator) + " " + (r.isbn || "") + " " + r.objectid).toLowerCase();
+                var hay = (title(r.title) + " " + authors(r.creator) + " " + (r.isbn || "") + " " + String(r.isbn || "").replace(/[\s-]/g, "") + " " + r.objectid).toLowerCase();
                 return toks.every(function (t) { return hay.indexOf(t) != -1; });
             }).sort(function (a, b) { return title(a.title).localeCompare(title(b.title)); }).slice(0, 10);
         }
@@ -399,7 +413,7 @@ layout: default
     function openAdd(block) {
         ab.list = singleList(); ab.block = block; ab.web = [];
         $("rg-ab-where").textContent = "Adding to " + block + " in " + ab.list + ". Pick a book from your catalogue, or search online for a new one.";
-        $("rg-ab-q").value = ""; $("rg-ab-a").value = ""; $("rg-ab-msg").textContent = ""; $("rg-ab-cat").innerHTML = ""; $("rg-ab-web").innerHTML = "";
+        $("rg-ab-q").value = ""; $("rg-ab-a").value = ""; ["hd-title", "hd-author", "hd-isbn", "hd-pub", "hd-year", "hd-cover"].forEach(function (i) { $(i).value = ""; }); $("rg-ab-hand").open = false; $("rg-ab-msg").textContent = ""; $("rg-ab-cat").innerHTML = ""; $("rg-ab-web").innerHTML = "";
         $("rg-ab-h1").hidden = true; $("rg-ab-h2").hidden = true; $("rg-ab-nc-wrap").hidden = true; $("rg-ab-nc").checked = false;
         open($("rg-ab")); $("rg-ab-q").focus();
     }
@@ -420,10 +434,10 @@ layout: default
         function fill(o, id) {
             KEYS.forEach(function (k) { if (!(k in o)) { o[k] = ""; } });
             o.objectid = id; o.title = x.title; o.creator = x.authors.map(ShelfData.lastFirst).join("; "); o.isbn = x.isbn; o.publisher = x.publisher; o.date = String(x.firstYear || x.year || "");
-            o.filename = x.cover || ""; o.format = x.cover ? "image/jpeg" : ""; o.type = "Image;StillImage"; o.rights = ref && ref.rights ? ref.rights : "";
+            o.filename = x.cover || ""; o.format = x.cover ? "image/jpeg" : ""; o.type = x.cover ? "Image;StillImage" : ""; o.rights = ref && ref.rights ? ref.rights : "";
             o.reading_list = ab.list; o.reading_category = ab.block; o.reading_status = "To read";
             o.record_history = todayISO() + " (Created; A. Mendizabal)";
-            o.notes = "Edition details" + (x.cover ? " and cover" : "") + " from " + x.source + " (" + x.id + "). Check them against the book before relying on them.";
+            o.notes = x.source == "Entered by hand" ? "Entered by hand from the reading list editor" + (x.cover ? "" : "; no cover yet") + "." : "Edition details" + (x.cover ? " and cover" : "") + " from " + x.source + " (" + x.id + "). Check them against the book before relying on them.";
             return o;
         }
         abBusy(true, "Adding…");
@@ -438,6 +452,20 @@ layout: default
             close($("rg-ab")); refreshAll(); say("Added “" + title(r.title) + "” to " + ab.block + ". Saved to GitHub.");
         }).catch(function (e) { abBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function () { abBusy(false, $("rg-ab-msg").textContent); });
     }
+    function openHand(q) {
+        var isn = /^(\d{13}|\d{9}[\dXx])$/.test(q.replace(/[\s-]/g, ""));
+        if (!$("hd-title").value && !isn) { $("hd-title").value = q; }
+        if (!$("hd-isbn").value && isn) { $("hd-isbn").value = q.replace(/[\s-]/g, ""); }
+        if (!$("hd-author").value) { $("hd-author").value = $("rg-ab-a").value.trim(); }
+        $("rg-ab-hand").open = true;
+    }
+    $("hd-add").addEventListener("click", function () {
+        var t = $("hd-title").value.trim(); if (!t) { $("rg-ab-msg").textContent = "Type the title first."; $("hd-title").focus(); return; }
+        var y = $("hd-year").value.trim(), c = $("hd-cover").value.trim();
+        if (c && !/^https?:\/\//i.test(c)) { $("rg-ab-msg").textContent = "The cover link should start with https://"; return; }
+        var a = $("hd-author").value.trim();
+        addNew({ source: "Entered by hand", id: "", title: t, authors: a ? [a] : [], publisher: $("hd-pub").value.trim(), year: /^\d{4}$/.test(y) ? +y : null, firstYear: null, isbn: $("hd-isbn").value.replace(/[\s-]/g, ""), cover: c });
+    });
     $("rg-ab-q").addEventListener("input", abCatalogue);
     $("rg-ab-nc").addEventListener("change", abWebDraw);
     $("rg-ab-form").addEventListener("submit", function (e) {
@@ -447,7 +475,7 @@ layout: default
         ShelfData.lookup(q, $("rg-ab-a").value.trim()).then(function (j) {
             ab.web = j.results || []; abWebDraw();
             var note = (j.notes || []).join(" ");
-            if (!ab.web.length) { $("rg-ab-msg").textContent = "No editions found. Try fewer words, or add the author." + (note ? " " + note : ""); } else if (note) { $("rg-ab-msg").textContent += " " + note; }
+            if (!ab.web.length) { $("rg-ab-msg").textContent = "No editions found. Try fewer words, add the author, or add it by hand below." + (note ? " " + note : ""); openHand(q); } else if (note) { $("rg-ab-msg").textContent += " " + note; }
         }).catch(function (err) { $("rg-ab-msg").textContent = err && err.message ? err.message : "The search failed."; }).then(function () { $("rg-ab-go").disabled = false; });
     });
     $("rg-ab-cat").addEventListener("click", function (e) { var b = e.target.closest("button[data-use]"); if (b) { addExisting(b.getAttribute("data-use")); } });

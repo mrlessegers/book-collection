@@ -1,4 +1,4 @@
-// Find a book by title for the record editor. Admin only. Looks up editions (with covers) on Open Library and,
+// Find a book by title or ISBN for the record editor. Admin only. Looks up editions (with covers) on Open Library and,
 // as a second opinion, Google Books, and returns one list. Nothing is saved here; the editor decides what to keep.
 //   Optional environment variable: GOOGLE_BOOKS_KEY (a free Google API key; the lookup also works without one, with a smaller daily quota).
 const A = require("./_auth");
@@ -46,8 +46,8 @@ async function openLibrary(q, author) {
     return out.slice(0, 60);
 }
 
-async function googleBooks(q, author) {
-    var query = "intitle:" + q + (author ? "+inauthor:" + author : "");
+async function googleBooks(q, author, isbn) {
+    var query = isbn ? "isbn:" + isbn : "intitle:" + q + (author ? "+inauthor:" + author : "");
     var url = "https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=10&q=" + encodeURIComponent(query).replace(/%2B/g, "+") + (process.env.GOOGLE_BOOKS_KEY ? "&key=" + encodeURIComponent(process.env.GOOGLE_BOOKS_KEY) : "");
     var j = await getJson(url);
     return (j.items || []).map(function (it) {
@@ -61,13 +61,32 @@ async function googleBooks(q, author) {
     });
 }
 
+function asIsbn(q) {
+    var d = String(q || "").replace(/[\s-]/g, "").toUpperCase();
+    return /^(\d{13}|\d{9}[\dX])$/.test(d) ? d : "";
+}
+
+async function openLibraryIsbn(isbn) {
+    var j = await getJson("https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:" + isbn), b = j["ISBN:" + isbn];
+    if (!b) { return []; }
+    var cv = b.cover && (b.cover.large || b.cover.medium) || "";
+    return [{
+        source: "Open Library", id: "ISBN " + isbn, title: (b.title || "") + (b.subtitle ? ": " + b.subtitle : ""), authors: (b.authors || []).map(function (a) { return a.name; }),
+        publisher: (b.publishers && b.publishers[0] && b.publishers[0].name) || "", year: year(b.publish_date), firstYear: null, isbn: isbn,
+        pages: b.number_of_pages || null, language: "", format: "", cover: cv
+    }];
+}
+
 module.exports = async function (req, res) {
     if (!A.postOk(req)) { return A.send(res, 405, { message: "Not allowed." }); }
     if (!A.isAdmin(req)) { return A.send(res, 401, { message: "Your admin session has ended. Log in again." }); }
     var b = A.body(req), q = String(b.q || "").trim().slice(0, 200), author = String(b.author || "").trim().slice(0, 100);
-    if (q.length < 2) { return A.send(res, 400, { message: "Type at least two letters of the title." }); }
-    var notes = [];
-    var got = await Promise.all([
+    if (q.length < 2) { return A.send(res, 400, { message: "Type at least two letters of the title, or an ISBN." }); }
+    var notes = [], isbn = asIsbn(q);
+    var got = await Promise.all(isbn ? [
+        openLibraryIsbn(isbn).catch(function () { notes.push("Open Library didn't answer."); return []; }),
+        googleBooks("", "", isbn).catch(function () { notes.push("Google Books didn't answer."); return []; })
+    ] : [
         openLibrary(q, author).catch(function () { notes.push("Open Library didn't answer."); return []; }),
         googleBooks(q, author).catch(function () { notes.push("Google Books didn't answer."); return []; })
     ]);

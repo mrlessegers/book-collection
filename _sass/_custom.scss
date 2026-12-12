@@ -1941,3 +1941,9 @@ html.is-admin .rg-login-link { display: none; }
 .rg-te-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0 0 0.75rem; }
 .rg-te-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 @media (max-width: 575.98px) { .rg-ld-grid, .rg-te-grid, .rg-ab-form { grid-template-columns: 1fr; } }
+
+.rg-hand { margin-top: 1rem; border-top: 0.5px solid var(--rule-strong); padding-top: 0.75rem; }
+.rg-hand > summary { cursor: pointer; font-size: 0.9rem; color: var(--accent); }
+.rg-hand-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0.75rem 0 0.5rem; }
+.rg-hand-wide { grid-column: 1 / -1; }
+@media (max-width: 575.98px) { .rg-hand-grid { grid-template-columns: 1fr; } }
