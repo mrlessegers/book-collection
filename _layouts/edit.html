@@ -13,6 +13,7 @@ layout: default
     <div class="ed-bar">
         <p id="ed-summary" class="ed-summary" aria-live="polite"></p>
         <div class="ed-bar-actions">
+            <button type="button" id="fb-open" class="btn btn-outline-secondary btn-sm">Find a book by title</button>
             <button type="button" id="ed-add" class="btn btn-outline-secondary btn-sm">+ Add a book</button>
             <button type="button" id="ed-review-btn" class="btn btn-sm ed-primary" disabled>Review &amp; save</button>
         </div>
@@ -43,6 +44,27 @@ layout: default
             <form id="ed-form" class="ed-form" autocomplete="off" hidden></form>
         </section>
     </div>
+
+    <dialog id="fb-dialog" class="ed-dialog fb-dialog" aria-labelledby="fb-title">
+        <div class="ed-dialog-head">
+            <h2 id="fb-title">Find a book by title</h2>
+            <button type="button" id="fb-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <form id="fb-form" class="fb-form" autocomplete="off">
+            <div><label class="tl-label" for="fb-q">Title</label><input type="search" id="fb-q" class="form-control form-control-sm" placeholder="For example: The Left Hand of Darkness" required></div>
+            <div><label class="tl-label" for="fb-a">Author (optional)</label><input type="search" id="fb-a" class="form-control form-control-sm" placeholder="Le Guin"></div>
+            <button type="submit" id="fb-go" class="btn btn-sm ed-primary">Search</button>
+        </form>
+        <div class="fb-opts">
+            <div><label class="tl-label" for="fb-kind">This book is</label>
+                <select id="fb-kind" class="form-select form-select-sm"><option value="entry">A reading-list entry (not on my shelf)</option><option value="shelf">A book on my shelf</option></select></div>
+            <div><label class="tl-label" for="fb-list">Add to reading list</label><select id="fb-list" class="form-select form-select-sm"></select></div>
+            <div><label class="tl-label" for="fb-block">Block</label><select id="fb-block" class="form-select form-select-sm"></select></div>
+        </div>
+        <p id="fb-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <label class="ed-check" id="fb-nocover-wrap" hidden><input type="checkbox" id="fb-nocover"> Also show editions without a cover</label>
+        <ul id="fb-results" class="fb-results list-unstyled"></ul>
+    </dialog>
 
     <dialog id="ed-dialog" class="ed-dialog" aria-labelledby="ed-dialog-title">
         <div class="ed-dialog-head">
@@ -657,6 +679,78 @@ layout: default
           .then(function(){ saving = false; $("ed-github").disabled = false; });
     }
     $("ed-github").addEventListener("click", function(){ saveToGitHub(false); });
+
+    /* ---------- find a book by title (Open Library and Google Books, through /api/lookup) ---------- */
+    var FB_BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"], fbResults = [];
+    function lastFirst(n) {
+        n = String(n || "").trim(); if (!n || n.indexOf(",") != -1) { return n; }
+        var p = n.split(/\s+/); if (p.length < 2) { return n; }
+        var suffix = /^(jr\.?|sr\.?)$/i.test(p[p.length - 1]) ? p.pop().replace(/\.?$/, ".") : "", last = p.pop();
+        while (p.length > 1 && /^(le|la|de|del|della|di|da|du|van|von|der|den|ten|ter|dos|das|al|el|bin|ibn|st\.?|san)$/i.test(p[p.length - 1])) { last = p.pop() + " " + last; }
+        return last + ", " + p.join(" ") + (suffix ? " " + suffix : "");
+    }
+    function fbOptions() {
+        var lists = suggest.reading_list.filter(function(l){ return l.toLowerCase() != "unassigned"; }).sort(function(a, b){
+            var na = +((a.match(/\b(\d{1,2})\b/) || [0, 0])[1]), nb = +((b.match(/\b(\d{1,2})\b/) || [0, 0])[1]); return nb - na || a.localeCompare(b); });
+        $("fb-list").innerHTML = '<option value="">No list yet</option>' + lists.map(function(l){ return '<option>' + esc(l) + '</option>'; }).join("");
+        $("fb-block").innerHTML = '<option value="">No block</option>' + FB_BLOCKS.map(function(b){ return '<option>' + b + '</option>'; }).join("");
+    }
+    function fbDraw() {
+        var showAll = $("fb-nocover").checked, hidden = 0, html = "";
+        fbResults.forEach(function(x, i) {
+            if (!x.cover && !showAll) { hidden++; return; }
+            html += '<li class="fb-card"><span class="fb-cover">' + (x.cover ? '<img src="' + esc(x.cover) + '" alt="Cover of ' + esc(x.title) + '" loading="lazy" referrerpolicy="no-referrer">' : '<span class="fb-nocover">No cover</span>') + '</span>' +
+                '<span class="fb-meta"><strong>' + esc(x.title) + '</strong>' + (x.authors.length ? '<br>' + esc(x.authors.join(", ")) : "") +
+                '<br><small>' + esc([x.publisher, x.year, x.pages ? x.pages + " pp." : "", x.language, x.format].filter(Boolean).join(" \u00B7 ")) + '</small>' +
+                (x.isbn ? '<br><small>ISBN ' + esc(x.isbn) + '</small>' : "") + '<br><small class="fb-src">' + esc(x.source) + '</small></span>' +
+                '<button type="button" class="btn btn-sm ed-primary" data-i="' + i + '">Use this edition</button></li>';
+        });
+        $("fb-results").innerHTML = html;
+        $("fb-nocover-wrap").hidden = !fbResults.some(function(x){ return !x.cover; });
+        if (fbResults.length) { $("fb-msg").textContent = (fbResults.length - hidden) + " shown" + (hidden ? ", " + hidden + " without a cover hidden" : "") + "."; }
+    }
+    function fbSearch(e) {
+        e.preventDefault();
+        var q = $("fb-q").value.trim(); if (q.length < 2) { $("fb-msg").textContent = "Type at least two letters of the title."; return; }
+        $("fb-go").disabled = true; $("fb-msg").textContent = "Searching\u2026"; $("fb-results").innerHTML = "";
+        fetch({{ '/api/lookup' | relative_url | jsonify }}, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Shelf": "1" }, body: JSON.stringify({ q: q, author: $("fb-a").value.trim() }) })
+            .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
+                if (!r.ok) { throw new Error(r.status == 401 ? "Your admin session has ended. Log in again." : (j && j.message) || "The search failed (" + r.status + ")."); }
+                return j;
+            }); })
+            .then(function(j) {
+                fbResults = j.results || []; fbDraw();
+                var note = (j.notes || []).join(" ");
+                if (!fbResults.length) { $("fb-msg").textContent = "No editions found. Try fewer words, or add the author." + (note ? " " + note : ""); }
+                else if (note) { $("fb-msg").textContent += " " + note; }
+            })
+            .catch(function(err){ $("fb-msg").textContent = err && err.message ? err.message : "The search failed."; })
+            .then(function(){ $("fb-go").disabled = false; });
+    }
+    function fbUse(x) {
+        var entry = $("fb-kind").value == "entry", list = $("fb-list").value, block = $("fb-block").value, id = newRecord(), r = added[id];
+        function set(k, v) { if (k in r) { setVal(id, k, v); } }
+        set("title", x.title); set("creator", x.authors.map(lastFirst).join("; ")); set("isbn", x.isbn); set("publisher", x.publisher);
+        set("date", String(x.firstYear || x.year || ""));
+        set("filename", x.cover || ""); set("format", x.cover ? "image/jpeg" : ""); set("type", x.cover ? "Image;StillImage" : r.type);
+        set("notes", "Edition details" + (x.cover ? " and cover" : "") + " from " + x.source + " (" + x.id + "). Check them against the book before saving.");
+        if (entry) {
+            ["shelf_location", "date_shelved", "condition", "disposition", "mode_acquisition", "previous_owner", "subcollection"].forEach(function(k){ set(k, ""); });
+            var ref = base["book_00187"]; if (ref && ref.rights) { set("rights", ref.rights); }
+        }
+        if (list) { set("reading_list", list); set("reading_status", "To read"); }
+        if (block) { set("reading_category", block); }
+        $("ed-filter").value = "all"; $("ed-search").value = "";
+        fbClose(); select(id);
+        $("ed-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function fbOpen() { fbOptions(); var d = $("fb-dialog"); if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } $("fb-q").focus(); }
+    function fbClose() { var d = $("fb-dialog"); if (d.close) { d.close(); } else { d.removeAttribute("open"); } }
+    $("fb-open").addEventListener("click", fbOpen);
+    $("fb-close").addEventListener("click", fbClose);
+    $("fb-form").addEventListener("submit", fbSearch);
+    $("fb-nocover").addEventListener("change", fbDraw);
+    $("fb-results").addEventListener("click", function(e){ var b = e.target.closest("button[data-i]"); if (b) { fbUse(fbResults[+b.getAttribute("data-i")]); } });
 
     /* ---------- toolbar and start-up ---------- */
     $("ed-add").addEventListener("click", function() {
