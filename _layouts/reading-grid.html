@@ -25,6 +25,11 @@ layout: default
         </ul>
     </div>
 
+    <section id="rg-now" class="rg-now" aria-labelledby="rg-now-title" hidden>
+        <h3 id="rg-now-title" class="rg-block-title">Currently reading <small id="rg-now-n"></small></h3>
+        <ul id="rg-now-grid" class="rg-grid rg-grid-now list-unstyled"></ul>
+    </section>
+
     <div id="rg-blocks"></div>
 </div>
 
@@ -71,6 +76,16 @@ layout: default
             (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + '</span>' +
             '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a></li>';
     }
+    /* upper layer: everything being read now, from any cycle (or none), one tile per title */
+    function renderNow() {
+        var seen = {}, now = recs.filter(function (r) { return r.reading_status == "Currently reading"; }).filter(function (r) {
+            var ids = [r.objectid].concat(related(r).map(function (x) { return x.objectid; })).sort(), k = ids.join("+");
+            if (seen[k]) { return false; } seen[k] = 1; return true;
+        });
+        $("rg-now").hidden = !now.length;
+        $("rg-now-n").textContent = now.length;
+        $("rg-now-grid").innerHTML = now.map(tile).join("");
+    }
     function render() {
         var list = recs.filter(function (r) { return String(r.reading_list || "").trim() == sel.value; }), blocks = {};
         list.forEach(function (r) { var b = r.reading_category || "Other"; (blocks[b] = blocks[b] || []).push(r); });
@@ -84,6 +99,7 @@ layout: default
         }).join("") || '<p class="ed-empty">No books in this cycle yet.</p>';
     }
     sel.addEventListener("change", render);
+    renderNow();
     render();
 })();
 </script>
