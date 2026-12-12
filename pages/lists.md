@@ -1,10 +1,10 @@
 ---
 title: Reading lists
-layout: lists
 permalink: /lists.html
-# Admin page. Create future reading lists and edit the current ones (name, status, description).
+sitemap: false
+noindex: true
+# Retired. Lists are created and edited on the Reading page itself now (log in, then "Edit lists").
 ---
-
-## Reading lists
-
-Every reading list in one place. Add a future list, change a list's status or description, or rename it (every book in it is moved to the new name). Lists are saved to `_data/reading-lists.csv`; a book joins a list through its **Reading list** field in the [record editor]({{ '/edit.html' | relative_url }}).
+<meta http-equiv="refresh" content="0; url={{ '/reading.html' | relative_url }}">
+<p>Reading lists are now managed on the <a href="{{ '/reading.html' | relative_url }}">Reading page</a>.</p>
+<script>location.replace({{ '/reading.html' | relative_url | jsonify }});</script>
