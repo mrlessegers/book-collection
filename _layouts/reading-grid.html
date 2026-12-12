@@ -64,7 +64,7 @@ layout: default
 
     var cycles = {};
     recs.forEach(function (r) { var l = String(r.reading_list || "").trim(); if (l && l.toLowerCase() != "unassigned") { cycles[l] = (cycles[l] || 0) + 1; } });
-    var names = Object.keys(cycles).sort(function (a, b) { var na = +(a.match(/(\d+)/) || [0, 0])[1], nb = +(b.match(/(\d+)/) || [0, 0])[1]; return nb - na || a.localeCompare(b); });
+    var names = Object.keys(cycles).sort(function (a, b) { var na = +(a.match(/\b(\d{1,2})\b/) || [0, 0])[1], nb = +(b.match(/\b(\d{1,2})\b/) || [0, 0])[1]; return nb - na || a.localeCompare(b); });
     var sel = $("rg-cycle");
     sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + ' (' + cycles[n] + ')</option>'; }).join("");
     sel.value = names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0] || "";
