@@ -1879,3 +1879,5 @@ table .timeline-thumb { max-height: 160px; }
 .rg-cap { display: block; margin-top: 0.3rem; font-size: 0.75rem; line-height: 1.25; }
 .rg-t { display: block; font-weight: 600; }
 .rg-a { display: block; color: #6b6b6b; }
+.rg-now { margin: 0 0 2rem; padding: 1rem 1rem 0.5rem; background: var(--accent-wash); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
+.rg-grid-now { grid-template-columns: repeat(auto-fill, minmax(9rem, 11rem)); }
