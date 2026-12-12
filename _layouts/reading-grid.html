@@ -14,6 +14,14 @@ layout: default
             <label class="tl-label" for="rg-cycle">Cycle</label>
             <select id="rg-cycle" class="form-select"></select>
         </div>
+        <div class="rg-cycle rg-group">
+            <label class="tl-label" for="rg-group">Group by</label>
+            <select id="rg-group" class="form-select">
+                <option value="block">Block</option>
+                <option value="cycle">Cycle</option>
+                <option value="none">No grouping (one grid)</option>
+            </select>
+        </div>
         <div class="rg-cycle rg-sort">
             <label class="tl-label" for="rg-sort">Sort by</label>
             <select id="rg-sort" class="form-select">
@@ -79,7 +87,8 @@ layout: default
     recs.forEach(function (r) { var l = String(r.reading_list || "").trim(); if (l && l.toLowerCase() != "unassigned") { cycles[l] = (cycles[l] || 0) + 1; } });
     var names = Object.keys(cycles).sort(function (a, b) { var na = +(a.match(/\b(\d{1,2})\b/) || [0, 0])[1], nb = +(b.match(/\b(\d{1,2})\b/) || [0, 0])[1]; return nb - na || a.localeCompare(b); });
     var sel = $("rg-cycle");
-    sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + ' (' + cycles[n] + ')</option>'; }).join("");
+    var ALLV = "__all__", total = Object.keys(cycles).reduce(function (n, k) { return n + cycles[k]; }, 0);
+    sel.innerHTML = '<option value="' + ALLV + '">All reading lists (' + total + ')</option>' + names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + ' (' + cycles[n] + ')</option>'; }).join("");
     sel.value = names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0] || "";
 
     /* sorting: books missing the sort field always go last; ties fall back to author, then title */
@@ -87,7 +96,7 @@ layout: default
     function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
     function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
     function year(r) { var m = String(r.date || "").match(/-?\d{3,4}/); return m ? +m[0] : null; }
-    function byName(x, y) { return String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
+    function byName(x, y) { return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
     function cmp(mode) {
         function num(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
         var rank = { reading: 0, unread: 1, read: 2 };
@@ -115,9 +124,20 @@ layout: default
         $("rg-now-grid").innerHTML = now.map(tile).join("");
     }
     function render() {
-        var list = recs.filter(function (r) { return String(r.reading_list || "").trim() == sel.value; }), blocks = {};
-        list.forEach(function (r) { var b = r.reading_category || "Other"; (blocks[b] = blocks[b] || []).push(r); });
-        var order = BLOCKS.filter(function (b) { return blocks[b]; }).concat(Object.keys(blocks).filter(function (b) { return BLOCKS.indexOf(b) == -1; }));
+        var all = sel.value == ALLV, mode = $("rg-group").value, seenK = {};
+        var list = recs.filter(function (r) {
+            var l = String(r.reading_list || "").trim();
+            if (all ? !l || l.toLowerCase() == "unassigned" : l != sel.value) { return false; }
+            if (all) { /* one tile per title: a book and its related copies count once */
+                var k = [r.objectid].concat(related(r).map(function (x) { return x.objectid; })).sort().join("+");
+                if (seenK[k]) { return false; } seenK[k] = 1;
+            }
+            return true;
+        }), blocks = {};
+        if (mode == "none") { blocks["All books"] = list; }
+        else { list.forEach(function (r) { var b = mode == "cycle" ? String(r.reading_list).trim() : (r.reading_category || "Other"); (blocks[b] = blocks[b] || []).push(r); }); }
+        var order = mode == "none" ? ["All books"] : mode == "cycle" ? names.filter(function (b) { return blocks[b]; }) :
+            BLOCKS.filter(function (b) { return blocks[b]; }).concat(Object.keys(blocks).filter(function (b) { return BLOCKS.indexOf(b) == -1; }));
         var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
@@ -128,6 +148,7 @@ layout: default
     }
     sel.addEventListener("change", render);
     sortSel.addEventListener("change", render);
+    $("rg-group").addEventListener("change", render);
     renderNow();
     render();
 })();

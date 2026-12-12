@@ -1858,6 +1858,7 @@ table .timeline-thumb { max-height: 160px; }
 .rg-top { display: flex; flex-wrap: wrap; align-items: end; gap: 1.5rem; margin: 1.25rem 0 1.5rem; }
 .rg-cycle { min-width: 14rem; }
 .rg-sort { min-width: 16rem; }
+.rg-group { min-width: 12rem; }
 .rg-progress { flex: 1 1 14rem; }
 .rg-legend { display: flex; gap: 1rem; font-size: 0.82rem; margin: 0; }
 .rg-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.35rem; vertical-align: -2px; border: 1px solid var(--rule-strong); border-radius: 2px; }
