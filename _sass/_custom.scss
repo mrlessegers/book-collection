@@ -1853,3 +1853,29 @@ table .timeline-thumb { max-height: 160px; }
 .holding-entry { background: transparent; border-style: dashed; }
 .related-list li { margin-bottom: 0.25rem; }
 .related-meta { font-size: 0.85rem; color: #6b6b6b; margin-left: 0.4rem; }
+
+/* ---------- Public reading list: cover grid, read = tinted ---------- */
+.rg-top { display: flex; flex-wrap: wrap; align-items: end; gap: 1.5rem; margin: 1.25rem 0 1.5rem; }
+.rg-cycle { min-width: 14rem; }
+.rg-progress { flex: 1 1 14rem; }
+.rg-legend { display: flex; gap: 1rem; font-size: 0.82rem; margin: 0; }
+.rg-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.35rem; vertical-align: -2px; border: 1px solid var(--rule-strong); border-radius: 2px; }
+.rg-sw-unread { background: linear-gradient(135deg, #d9534f 0 33%, #e8b339 33% 66%, #3a8dde 66%); }
+.rg-sw-reading { background: linear-gradient(135deg, #d9534f 0 33%, #e8b339 33% 66%, #3a8dde 66%); outline: 2px solid var(--accent); outline-offset: 1px; }
+.rg-sw-read { background: #5b6f8a; }
+.rg-block { margin: 2rem 0; }
+.rg-block-title { font-size: 1.1rem; margin: 0 0 0.75rem; }
+.rg-block-title small { font-weight: 400; color: #6b6b6b; margin-left: 0.5rem; }
+.rg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 1rem 0.75rem; padding: 0; margin: 0; }
+.rg-tile a { display: block; color: inherit; text-decoration: none; }
+.rg-cover { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 3px; border: 1px solid var(--rule); background: var(--card); isolation: isolate; }
+.rg-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rg-nocover { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0.5rem; text-align: center; font-size: 0.8rem; }
+.rg-read .rg-cover img { filter: grayscale(1) contrast(1.05); }
+.rg-read .rg-cover::after { content: ""; position: absolute; inset: 0; background: #3f5f8f; mix-blend-mode: color; opacity: 0.85; }
+.rg-check { position: absolute; right: 0.3rem; bottom: 0.3rem; z-index: 2; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: #fff; color: #2f4a73; font-style: normal; font-size: 0.8rem; line-height: 1.35rem; text-align: center; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.rg-reading .rg-cover { outline: 3px solid var(--accent); outline-offset: 1px; }
+.rg-tile a:hover .rg-cover, .rg-tile a:focus-visible .rg-cover { border-color: var(--accent); }
+.rg-cap { display: block; margin-top: 0.3rem; font-size: 0.75rem; line-height: 1.25; }
+.rg-t { display: block; font-weight: 600; }
+.rg-a { display: block; color: #6b6b6b; }
