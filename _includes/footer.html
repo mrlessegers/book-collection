@@ -6,7 +6,7 @@
 {%- assign top = nav-all | where_exp: 'item', 'item.dropdown_parent == nil' -%}
 {%- assign about-page = site.pages | where: 'url', '/about.html' | first -%}
 {%- assign c = about-page.collector -%}
-{%- assign volumes = site.data[site.metadata] | where_exp: 'item', 'item.objectid' | where_exp: 'item', 'item.parentid == nil' | size -%}
+{%- assign volumes = site.data[site.metadata] | where_exp: 'item', 'item.objectid' | where_exp: 'item', 'item.parentid == nil' | where_exp: 'item', 'item.shelf_location != blank' | size -%}
 <footer class="site-footer mt-auto">
     <div class="container">
         <div class="row gy-4">
@@ -61,7 +61,7 @@
             </div>
         </div>
         <div class="footer-bottom">
-            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ volumes }} volumes cataloged &middot; <a id="admin-link" href="{{ '/login.html' | relative_url }}">Admin</a></span>
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ volumes }} volumes on the shelf &middot; <a id="admin-link" href="{{ '/login.html' | relative_url }}">Admin</a></span>
             <span id="footer-credits">Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a> &middot; <a href="#top" class="footer-top">Back to top &uarr;</a></span>
         </div>
     </div>
