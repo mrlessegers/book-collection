@@ -7,4 +7,4 @@ permalink: /duplicates.html
 
 ## Possible duplicates
 
-Records that share a title and first author. Nothing is merged until you press **Merge**. **Keep separate** remembers your decision so the pair is not shown again.
+A double-check for records that share a title and first author but are not yet linked. Every record stays separate. **Link as related** lists them on each other's page; **Not related** remembers that they are different books. Records are never merged.

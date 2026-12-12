@@ -18,6 +18,7 @@ date_shelved,Date shelved,,,On the shelf
 condition,Condition,true,,On the shelf
 disposition,Disposition,true,,On the shelf
 copies,Copies,,,On the shelf
+related,Related records,,,Related
 date_acquisition,Acquired,,,Provenance
 mode_acquisition,Mode of acquisition,true,,Provenance
 previous_owner,Previous owners,true,,Provenance

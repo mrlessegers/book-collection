@@ -1,4 +1,6 @@
-{%- assign item_count = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' | size -%}
+{%- assign item_all = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
+{%- assign item_count = item_all | where_exp: 'item','item.shelf_location != blank' | size -%}
+{%- assign entry_count = item_all | size | minus: item_count -%}
 {% if page.layout == "home-infographic" and site.data.theme.featured-image %}
 {% unless site.data.theme.featured-image contains '/' %}{% assign featuredItem = site.data[site.metadata] | where: 'objectid', site.data.theme.featured-image | first %}{% endunless %}
 <style>
@@ -18,7 +20,7 @@
             <a class="d-none d-md-inline-block mb-3" href="{{ site.organization-link }}">
                 <img id="home-banner-logo" src="{{ site.organization-logo-nav | relative_url }}" alt="{{ site.organization-name | escape }} home">
             </a>{% endif %}
-            <p class="eyebrow mb-3">Personal library &middot; {{ item_count }} volumes catalogued</p>
+            <p class="eyebrow mb-3">Personal library &middot; {{ item_count }} volumes on the shelf{% if entry_count > 0 %} &middot; {{ entry_count }} reading-list entries{% endif %}</p>
             <h1 class="home-title-heading">{{ site.title }}</h1>
             {% if site.tagline %}<p class="home-tagline">{{ site.tagline }}</p>{% endif %}
             <a class="btn btn-light btn-lg mt-3" href="{{ '/browse.html' | relative_url }}">Browse the shelf <span aria-hidden="true">&rarr;</span></a>

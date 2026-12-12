@@ -1,9 +1,9 @@
 ---
 # Possible duplicates (admin). Finds records that share a title and first author and lets you decide:
-#   - Merge: keeps the lowest ID, uses the cover you pick, moves the other covers to "Other photos for reference",
-#     and lists each shelved copy in "Copies". Saves to GitHub through /api/github (admin login needed).
-#   - Keep separate: remembered in _data/merge-decisions.csv, so the pair is not shown again.
-# The detection and merge rules live in assets/js/dup-logic.js.
+#   - Link as related: adds each record's ID to the others' "related" field (records stay separate, nothing is merged).
+#     Saves to GitHub through /api/github (admin login needed).
+#   - Not related: remembered in _data/merge-decisions.csv, so the group is not shown again.
+# The detection and linking rules live in assets/js/dup-logic.js.
 layout: default
 ---
 <div class="container py-4 dup-page">
@@ -62,42 +62,37 @@ layout: default
     function decode(bytes) { return new TextDecoder("utf-8").decode(bytes); }
     function eolOf(bytes) { return decode(bytes.subarray(0, 4000)).indexOf("\r\n") != -1 ? "\r\n" : "\n"; }
 
-    var state = { header: [], recs: [], decided: {}, groups: [], choice: {} };
+    var state = { header: [], recs: [], decided: {}, groups: [] };
     function coverUrl(r) { return !r.filename ? "" : /^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename; }
     function line(label, v) { return v ? '<dt>' + label + '</dt><dd>' + esc(v) + '</dd>' : ""; }
 
     function cardHtml(g, r) {
-        var picked = state.choice[g.id] == r.objectid, img = coverUrl(r);
-        return '<label class="dup-card' + (picked ? ' is-main' : '') + '">' +
-            '<span class="dup-pick"><input type="radio" name="main-' + esc(g.id) + '" value="' + esc(r.objectid) + '"' + (picked ? " checked" : "") + '> Use as main cover</span>' +
+        var img = coverUrl(r);
+        return '<div class="dup-card">' +
+            '<span class="holding ' + (r.shelf_location ? 'holding-shelf">On the shelf' : 'holding-entry">Reading-list entry') + '</span>' +
             (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(r.title) + '" loading="lazy">' : '<span class="dup-nocover">No cover</span>') +
             '<span class="dup-id"><a href="' + EDIT_URL + '#id=' + esc(encodeURIComponent(r.objectid)) + '" target="_blank" rel="noopener">' + esc(r.objectid) + '</a></span>' +
-            '<dl>' + line("Title", r.title) + line("Publisher", r.publisher) + line("Year", r.date) + line("ISBN", r.isbn) + line("Shelf", r.shelf_location) + line("Disposition", r.disposition) + line("Condition", r.condition) + '</dl></label>';
+            '<dl>' + line("Title", r.title) + line("Publisher", r.publisher) + line("Year", r.date) + line("ISBN", r.isbn) + line("Shelf", r.shelf_location) + line("Disposition", r.disposition) + line("Condition", r.condition) + '</dl></div>';
     }
     function warn(g) {
-        var disp = {}, shelves = 0;
-        g.records.forEach(function (r) { disp[r.disposition || "(none)"] = 1; if (r.shelf_location) { shelves++; } });
-        var m = [];
-        if (Object.keys(disp).length > 1) { m.push("These have different dispositions (" + Object.keys(disp).join(" / ") + "). Merging will keep the newest shelved record's disposition and list each copy under Copies. If they are different copies you want to track, keep them separate."); }
         var pubs = {}; g.records.forEach(function (r) { if (r.publisher) { pubs[r.publisher] = 1; } });
-        if (Object.keys(pubs).length > 1) { m.push("Different publishers: they may be different editions."); }
-        return m.length ? '<p class="dup-warn">' + m.map(esc).join("<br>") + '</p>' : "";
+        return Object.keys(pubs).length > 1 ? '<p class="dup-warn">Different publishers: these may be different editions. Linking only cross-references them.</p>' : "";
     }
     function render() {
         var el = $("dup-list");
-        if (!state.groups.length) { el.innerHTML = '<p class="ed-empty">No possible duplicates left to decide.</p>'; return; }
+        if (!state.groups.length) { el.innerHTML = '<p class="ed-empty">Nothing to check: every possible duplicate is linked or marked not related.</p>'; return; }
         el.innerHTML = state.groups.map(function (g) {
             return '<section class="dup-group" data-gid="' + esc(g.id) + '"><h3>' + esc(g.records[0].title.replace(/\s*\[book-a-like\]/i, "")) + ' <small>' + esc(g.records[0].creator) + '</small></h3>' +
                 warn(g) + '<div class="dup-cards">' + g.records.map(function (r) { return cardHtml(g, r); }).join("") + '</div>' +
-                '<div class="dup-actions"><button type="button" class="btn btn-sm ed-primary" data-act="merge">Merge into ' + esc(g.records[0].objectid) + '</button> ' +
-                '<button type="button" class="btn btn-outline-secondary btn-sm" data-act="separate">Keep separate</button> <span class="dup-msg" role="status"></span></div></section>';
+                '<div class="dup-actions"><button type="button" class="btn btn-sm ed-primary" data-act="link">Link as related</button> ' +
+                '<button type="button" class="btn btn-outline-secondary btn-sm" data-act="separate">Not related</button> <span class="dup-msg" role="status"></span></div></section>';
         }).join("");
     }
     function setBusy(sec, busy, msg) {
         Array.prototype.forEach.call(sec.querySelectorAll("button"), function (b) { b.disabled = busy; });
         sec.querySelector(".dup-msg").textContent = msg || "";
     }
-    function recompute() { state.groups = DupLogic.findGroups(state.recs, state.decided); state.groups.forEach(function (g) { if (!state.choice[g.id]) { state.choice[g.id] = DupLogic.defaultMain(g.records); } }); render(); say(state.groups.length + " possible duplicate " + (state.groups.length == 1 ? "title" : "titles") + " to decide."); }
+    function recompute() { state.groups = DupLogic.findGroups(state.recs, state.decided); render(); say(state.groups.length + " possible duplicate " + (state.groups.length == 1 ? "title" : "titles") + " not yet linked."); }
 
     function decisionsCSV(file, gid, decision) {
         var rows = file ? parseCSV(decode(file.bytes)) : [["group", "decision", "decided"]];
@@ -110,34 +105,30 @@ layout: default
     }
     function decide(gid, act, sec) {
         var g = state.groups.filter(function (x) { return x.id == gid; })[0]; if (!g) { return; }
-        setBusy(sec, true, act == "merge" ? "Merging…" : "Saving…");
+        setBusy(sec, true, act == "link" ? "Linking…" : "Saving…");
         var chain;
-        if (act == "merge") {
+        if (act == "link") {
             chain = readFile(CSV_PATH).then(function (file) {
                 var rows = parseCSV(decode(file.bytes)), header = rows[0], bom = file.bytes[0] == 0xEF && file.bytes[1] == 0xBB;
+                if (header.indexOf("related") == -1) { throw new Error("The catalogue has no related column yet. Merge the latest changes first."); }
                 var objs = rows.slice(1).map(function (r) { var o = {}; header.forEach(function (h, i) { o[h] = r[i] == null ? "" : r[i]; }); return o; });
                 var fresh = g.records.map(function (r) { return objs.filter(function (o) { return o.objectid == r.objectid; })[0]; });
                 if (fresh.some(function (x) { return !x; })) { throw new Error("One of these records is no longer in the file. Reload the page."); }
-                var res = DupLogic.mergeGroup(fresh, state.choice[gid], header, today(), EDITOR);
-                var out = [], placed = false;
-                objs.forEach(function (o) { if (res.drop.indexOf(o.objectid) != -1) { return; } out.push(o.objectid == res.row.objectid ? res.row : o); });
-                return put(CSV_PATH, toCSV(header, out, bom, eolOf(file.bytes)), file.sha, "Merge duplicates " + g.records.map(function (r) { return r.objectid; }).join(", ") + " (possible duplicates page)").then(function () { return { objs: out, header: header }; });
-            }).then(function (r) { state.recs = r.objs; state.header = r.header; });
+                var links = DupLogic.linkGroup(fresh);
+                objs.forEach(function (o) { if (links[o.objectid] != null) { o.related = links[o.objectid]; } });
+                return put(CSV_PATH, toCSV(header, objs, bom, eolOf(file.bytes)), file.sha, "Link related records " + g.records.map(function (r) { return r.objectid; }).join(", ") + " (possible duplicates page)").then(function () { return { objs: objs, header: header }; });
+            }).then(function (r) { state.recs = r.objs.filter(function (o) { return o.objectid; }); state.header = r.header; });
         } else {
             chain = Promise.resolve();
         }
-        chain.then(function () { return readFile(DEC_PATH, true); }).then(function (file) {
-            return put(DEC_PATH, decisionsCSV(file, gid, act == "merge" ? "merged" : "separate"), file ? file.sha : null, (act == "merge" ? "Record merge" : "Keep separate") + ": " + gid);
+        chain.then(function () {
+            if (act == "link") { return null; }
+            return readFile(DEC_PATH, true).then(function (file) { return put(DEC_PATH, decisionsCSV(file, gid, "separate"), file ? file.sha : null, "Not related: " + gid); });
         }).then(function () {
-            state.decided[gid] = act == "merge" ? "merged" : "separate";
-            recompute(); say((act == "merge" ? "Merged. " : "Kept separate. ") + "Saved to GitHub; the live site updates after Vercel redeploys. " + state.groups.length + " left.");
+            if (act != "link") { state.decided[gid] = "separate"; }
+            recompute(); say((act == "link" ? "Linked. " : "Marked not related. ") + "Saved to GitHub; the live site updates after Vercel redeploys. " + state.groups.length + " left.");
         }).catch(function (e) { setBusy(sec, false, ""); sec.querySelector(".dup-msg").textContent = e && e.message ? e.message : "Could not save."; });
     }
-    $("dup-list").addEventListener("change", function (e) {
-        var i = e.target; if (i.type != "radio") { return; }
-        var sec = i.closest(".dup-group"); state.choice[sec.dataset.gid] = i.value;
-        Array.prototype.forEach.call(sec.querySelectorAll(".dup-card"), function (c) { c.classList.toggle("is-main", c.contains(i)); });
-    });
     $("dup-list").addEventListener("click", function (e) {
         var b = e.target.closest("button[data-act]"); if (!b) { return; }
         var sec = b.closest(".dup-group"); decide(sec.dataset.gid, b.dataset.act, sec);

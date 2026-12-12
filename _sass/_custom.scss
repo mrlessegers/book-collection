@@ -1834,7 +1834,7 @@ table .timeline-thumb { max-height: 160px; }
 .dup-group h3 { font-size: 1.15rem; margin: 0 0 0.5rem; }
 .dup-group h3 small { color: var(--muted, #6b6b6b); font-weight: 400; margin-left: 0.5rem; }
 .dup-cards { display: flex; flex-wrap: wrap; gap: 1rem; }
-.dup-card { flex: 1 1 14rem; max-width: 18rem; display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem; border: 2px solid var(--rule); border-radius: var(--radius); cursor: pointer; }
+.dup-card { flex: 1 1 14rem; max-width: 18rem; display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius); }
 .dup-card.is-main { border-color: var(--accent); background: var(--accent-wash); }
 .dup-card img { width: 100%; max-height: 18rem; object-fit: contain; background: #fff; }
 .dup-nocover { display: block; padding: 3rem 0; text-align: center; color: #888; }
@@ -1846,3 +1846,10 @@ table .timeline-thumb { max-height: 160px; }
 .dup-warn { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: #fff6e0; border: 1px solid #e6c36a; border-radius: var(--radius); font-size: 0.85rem; }
 .dup-actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .dup-msg { font-size: 0.85rem; }
+
+/* ---------- On the shelf vs reading-list entry, related records ---------- */
+.holding { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; border: 1px solid var(--rule-strong); }
+.holding-shelf { background: var(--accent-wash); }
+.holding-entry { background: transparent; border-style: dashed; }
+.related-list li { margin-bottom: 0.25rem; }
+.related-meta { font-size: 0.85rem; color: #6b6b6b; margin-left: 0.4rem; }

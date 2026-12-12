@@ -68,6 +68,8 @@ function displayItem(record, prev_id, next_id, compound_object) {
     }
     var imprint = [record.publisher, record.date].filter(function(v){ return v; }).join(", ");
     if (imprint) { byline.push('<span class="item-imprint">' + imprint + '</span>'); }
+    /* physical object on the shelf, or a reading-list entry only */
+    byline.push(record.shelf_location ? '<span class="holding holding-shelf">On the shelf</span>' : '<span class="holding holding-entry" title="No shelf location: not a physical volume in the library">Reading-list entry</span>');
     document.getElementById("item-byline").innerHTML = byline.join('<span class="byline-sep" aria-hidden="true">&middot;</span>');
 
     /* add object */ 
@@ -185,6 +187,20 @@ function displayItem(record, prev_id, next_id, compound_object) {
             if ({{ f.field | jsonify }} == "review") {
                 /* plain text: a blank line starts a new paragraph; text that already has <p> tags is used as is */
                 value = '<blockquote class="review">' + (/<p[\s>]/i.test(raw) ? raw : raw.split(/\n\s*\n/).map(function(para){ return '<p>' + para + '</p>'; }).join("")) + '</blockquote>';
+            }
+            if ({{ f.field | jsonify }} == "related") {
+                /* links to the other records of the same title, with whether each is on the shelf */
+                var relIds = raw.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t != ""; });
+                value = '<ul class="related-list list-unstyled mb-0">' + relIds.map(function(rid) {
+                    var rr = cb_items.filter(function(x){ return x.objectid == rid; })[0];
+                    if (!rr) { return ""; }
+                    var bits = [rr.shelf_location ? "On the shelf" : "Reading-list entry"];
+                    if (rr.shelf_location) { bits.push(rr.shelf_location); }
+                    if (rr.disposition) { bits.push(rr.disposition); }
+                    if (rr.publisher) { bits.push(rr.publisher); }
+                    if (rr.date) { bits.push(rr.date); }
+                    return '<li><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(rid) + '">' + rid + '</a> <span class="related-meta">' + bits.join(" &middot; ") + '</span></li>';
+                }).join("") + '</ul>';
             }
             if ({{ f.field | jsonify }} == "copies") {
                 /* one line per copy, separated by || in the data */

@@ -19,10 +19,18 @@
 {%- capture clean-subjects -%}{% for s in raw-subjects %}{% assign t = s | strip | downcase %}{% if t != "" %}{{ t }};{% endif %}{% endfor %}{%- endcapture -%}
 {%- assign subject-count = clean-subjects | split: ";" | uniq | size -%}
 <dl class="stats">
+    {%- assign on-shelf = stat-items | where_exp: 'item','item.shelf_location != blank' | size -%}
+    {%- assign reading-only = stat-items | size | minus: on-shelf -%}
     <div class="stat">
-        <dt>Volumes</dt>
-        <dd>{{ stat-items | size }}</dd>
+        <dt>On the shelf</dt>
+        <dd>{{ on-shelf }}</dd>
     </div>
+    {% if reading-only > 0 %}
+    <div class="stat">
+        <dt>Reading-list entries</dt>
+        <dd><a href="{{ '/reading-list.html' | relative_url }}">{{ reading-only }}</a></dd>
+    </div>
+    {% endif %}
     {% if date-range.size > 0 %}
     <div class="stat">
         <dt>Published</dt>
