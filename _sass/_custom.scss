@@ -1952,3 +1952,6 @@ html.is-admin .rg-login-link { display: none; }
 .rg-cat-lab { flex: 1 1 100%; font-size: 0.8rem; color: var(--ink-muted, #6b6558); }
 .rg-cat-link { font-size: 0.82rem; padding: 0.2rem 0.6rem; border: 1px solid var(--rule-strong); border-radius: 6px; text-decoration: none; }
 .rg-cat-link:hover, .rg-cat-link:focus-visible { border-color: var(--accent); }
+
+.rg-link-panel { margin: 0.75rem 0; padding: 0.7rem 0.85rem; border: 1px solid var(--accent); border-radius: 6px; background: rgba(255, 255, 255, 0.6); }
+.rg-link-panel .rg-opt { white-space: normal; }
