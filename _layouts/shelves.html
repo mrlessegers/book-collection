@@ -45,7 +45,26 @@ layout: default
             <ol id="sh-grid" class="tl-grid tr-grid list-unstyled"></ol>
         </section>
     </div>
+    <dialog id="sh-rl" class="ed-dialog" data-admin-only aria-labelledby="sh-rl-title">
+        <div class="ed-dialog-head">
+            <h2 id="sh-rl-title">Reading list</h2>
+            <button type="button" id="sh-rl-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="sh-rl-who" class="ed-hint"></p>
+        <div class="rg-te-grid">
+            <div><label class="tl-label" for="sh-rl-list">Reading list</label><select id="sh-rl-list" class="form-select form-select-sm"></select></div>
+            <div><label class="tl-label" for="sh-rl-block">Block</label><select id="sh-rl-block" class="form-select form-select-sm"></select></div>
+            <div><label class="tl-label" for="sh-rl-status">Status</label><select id="sh-rl-status" class="form-select form-select-sm"></select></div>
+        </div>
+        <p id="sh-rl-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions">
+            <button type="button" id="sh-rl-save" class="btn btn-sm ed-primary">Save</button>
+            <button type="button" id="sh-rl-none" class="btn btn-outline-secondary btn-sm">Take off its list</button>
+            <a id="sh-rl-rec" class="ed-link" href="#">Edit the full record</a>
+        </div>
+    </dialog>
 </div>
+<script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
 <script>
 (function() {
     var SEP = " - ";
@@ -53,9 +72,14 @@ layout: default
     var MOVE = ["for relocation", "for disposal", "for donation", "for sale"];
     var CARE = ["brittle pages", "pee damage", "bite marks (rodent)"];
     var notes = {};
+    var LISTS = {{ site.data["reading-lists"] | jsonify }} || [], BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
+    var STATUSES = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    var EDIT_URL = {{ '/edit.html' | relative_url | jsonify }};
+    ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
+    function onList(it) { return it.rlist && it.rlist.toLowerCase() != "unassigned"; }
     {% for s in site.data.shelves %}{% if s.location %}notes[{{ s.location | strip | downcase | jsonify }}] = { description: {{ s.description | default: "" | jsonify }}, capacity: {{ s.capacity | default: "" | strip | jsonify }} };
     {% endif %}{% endfor %}
-    var items = [ {% for i in shelf-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "disposition": {{ i.disposition | default: "" | strip | jsonify }}, "condition": {{ i.condition | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+    var items = [ {% for i in shelf-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "rlist": {{ i.reading_list | default: "" | strip | jsonify }}, "rblock": {{ i.reading_category | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "disposition": {{ i.disposition | default: "" | strip | jsonify }}, "condition": {{ i.condition | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
 
     function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function slug(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
@@ -220,12 +244,13 @@ layout: default
         var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
         var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
             it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
-        return '<li class="tl-card tr-card"><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+        var rl = onList(it) ? '<span class="sh-rl-badge" data-admin-only>' + esc(it.rlist) + (it.rblock ? ' &middot; ' + esc(it.rblock) : '') + '</span>' : '';
+        return '<li class="tl-card tr-card sh-has-rl"><button type="button" class="sh-rl-btn" data-admin-only data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
             '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
             '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
             (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
             '<span class="tr-shelf">' + (it.shelf ? it.path.map(esc).join(' <span aria-hidden="true">&rsaquo;</span> ') : 'Not shelved') + '</span>' +
-            (badges ? '<span class="tr-badges">' + badges + '</span>' : '') + '</span></a></li>';
+            (badges ? '<span class="tr-badges">' + badges + '</span>' : '') + rl + '</span></a></li>';
     }
 
     function render() {
@@ -284,6 +309,62 @@ layout: default
     document.getElementById("sh-search").addEventListener("input", function(e){ state.q = e.target.value.trim(); render(); });
     document.getElementById("sh-reset").addEventListener("click", function(){ clearAll(); state.q = ""; document.getElementById("sh-search").value = ""; render(); });
     if (window.matchMedia("(max-width: 991.98px)").matches) { document.querySelector(".tl-filters").removeAttribute("open"); }
+
+    /* ---------- admin: choose the reading list of a record ---------- */
+    var byId = {}; items.forEach(function(it){ byId[it.id] = it; });
+    var rl = { id: "" };
+    function $(id) { return document.getElementById(id); }
+    function rlOpen(d) { if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } }
+    function rlClose(d) { if (d.close) { d.close(); } else { d.removeAttribute("open"); } }
+    function listMeta(name) { var m = null; LISTS.forEach(function(l){ if (l.name == name) { m = l; } }); return m; }
+    function blocksFor(name, current) {
+        var m = listMeta(name), b = (m ? String(m.blocks || "").split(";").map(function(x){ return x.trim(); }).filter(Boolean) : []).concat(BLOCKS);
+        if (current) { b.push(current); }
+        return b.filter(function(x, i, a){ return a.indexOf(x) == i; });
+    }
+    function fillBlocks(name, current) {
+        $("sh-rl-block").innerHTML = '<option value="">No block</option>' + blocksFor(name, current).map(function(b){ return '<option' + (b == current ? " selected" : "") + '>' + esc(b) + '</option>'; }).join("");
+    }
+    function openRl(id) {
+        var it = byId[id]; if (!it) { return; }
+        rl.id = id;
+        var cur = onList(it) ? it.rlist : "";
+        var listNames = LISTS.map(function(l){ return l.name; }).filter(Boolean);
+        if (cur && listNames.indexOf(cur) == -1) { listNames.push(cur); }
+        $("sh-rl-list").innerHTML = '<option value="">Not on a reading list</option>' + listNames.map(function(n){ var m = listMeta(n); return '<option value="' + esc(n) + '"' + (n == cur ? " selected" : "") + '>' + esc(n) + (m && m.status ? " (" + esc(m.status) + ")" : "") + '</option>'; }).join("");
+        fillBlocks(cur, it.rblock);
+        $("sh-rl-status").innerHTML = STATUSES.map(function(s){ return '<option' + (s == (it.status || "To read") ? " selected" : "") + '>' + esc(s) + '</option>'; }).join("");
+        $("sh-rl-who").textContent = it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "") + (it.creator ? " \u00b7 " + names(it.creator) : "") + " \u00b7 " + (it.shelf || "Not shelved");
+        $("sh-rl-rec").href = EDIT_URL + "#id=" + encodeURIComponent(id);
+        $("sh-rl-msg").textContent = ""; $("sh-rl-none").hidden = !cur;
+        syncRl(); rlOpen($("sh-rl"));
+    }
+    function syncRl() { var on = !!$("sh-rl-list").value; $("sh-rl-block").disabled = !on; $("sh-rl-status").disabled = !on; }
+    function rlBusy(on, msg) { Array.prototype.forEach.call($("sh-rl").querySelectorAll("button"), function(b){ b.disabled = on; }); $("sh-rl-msg").textContent = msg || ""; if (!on) { syncRl(); } }
+    function today() { var d = new Date(); return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear(); }
+    function saveRl(list, block, status) {
+        var it = byId[rl.id], id = rl.id; rlBusy(true, "Saving\u2026");
+        ShelfData.updateCatalogue((list ? "Put " : "Take ") + it.title.replace(/\.\s*$/, "") + (list ? " on " + list : " off its reading list"), function(objs) {
+            var o = objs.filter(function(x){ return x.objectid == id; })[0];
+            if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            o.reading_list = list || "Unassigned"; o.reading_category = list ? block : "";
+            if (list) {
+                o.reading_status = status || o.reading_status || "To read";
+                if (status == "Done" && !o.date_read) { o.date_read = today(); }
+                if (status == "Currently reading" && !o.date_started) { o.date_started = today(); }
+            }
+        }).then(function() {
+            it.rlist = list || "Unassigned"; it.rblock = list ? block : "";
+            if (list) { it.status = status || it.status || "To read"; }
+            it.f.status = [it.status || "No reading status"];
+            rlClose($("sh-rl")); render();
+        }).catch(function(e) { rlBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function(){ rlBusy(false, $("sh-rl-msg").textContent); });
+    }
+    $("sh-grid").addEventListener("click", function(e) { var b = e.target.closest("button[data-rl]"); if (b) { openRl(b.getAttribute("data-rl")); } });
+    $("sh-rl-list").addEventListener("change", function() { fillBlocks($("sh-rl-list").value, ""); syncRl(); });
+    $("sh-rl-save").addEventListener("click", function() { saveRl($("sh-rl-list").value, $("sh-rl-block").value, $("sh-rl-status").value); });
+    $("sh-rl-none").addEventListener("click", function() { saveRl("", "", ""); });
+    $("sh-rl-close").addEventListener("click", function() { rlClose($("sh-rl")); });
 
     buildSidebar();
     location.hash.slice(1).split("&").forEach(function(p) {

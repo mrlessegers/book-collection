@@ -1955,3 +1955,11 @@ html.is-admin .rg-login-link { display: none; }
 
 .rg-link-panel { margin: 0.75rem 0; padding: 0.7rem 0.85rem; border: 1px solid var(--accent); border-radius: 6px; background: rgba(255, 255, 255, 0.6); }
 .rg-link-panel .rg-opt { white-space: normal; }
+
+/* Shelves page (admin): reading list button on each record */
+.tr-card.sh-has-rl { position: relative; }
+.sh-rl-btn { position: absolute; top: 0.45rem; right: 0.45rem; z-index: 2; padding: 0.15rem 0.55rem; font-size: 0.75rem; line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer; }
+.sh-rl-btn:hover, .sh-rl-btn:focus-visible { border-color: var(--accent); color: var(--accent-deep); }
+.sh-rl-badge { display: inline-block; margin-top: 0.25rem; padding: 0.05rem 0.5rem; font-size: 0.75rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent-deep); }
+#sh-rl .rg-te-grid { grid-template-columns: 1fr; }
+@media (min-width: 640px) { #sh-rl .rg-te-grid { grid-template-columns: 2fr 1fr 1fr; } }
