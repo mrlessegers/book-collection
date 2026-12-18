@@ -1958,8 +1958,17 @@ html.is-admin .rg-login-link { display: none; }
 
 /* Shelves page (admin): reading list button on each record */
 .tr-card.sh-has-rl { position: relative; }
-.sh-rl-btn { position: absolute; top: 0.45rem; right: 0.45rem; z-index: 2; padding: 0.15rem 0.55rem; font-size: 0.75rem; line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer; }
+.sh-bar { position: absolute; top: 0.45rem; right: 0.45rem; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; max-width: 70%; }
+.sh-rl-btn { z-index: 2; padding: 0.15rem 0.55rem; font-size: 0.75rem; line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer; }
 .sh-rl-btn:hover, .sh-rl-btn:focus-visible { border-color: var(--accent); color: var(--accent-deep); }
 .sh-rl-badge { display: inline-block; margin-top: 0.25rem; padding: 0.05rem 0.5rem; font-size: 0.75rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent-deep); }
 #sh-rl .rg-te-grid { grid-template-columns: 1fr; }
 @media (min-width: 640px) { #sh-rl .rg-te-grid { grid-template-columns: 2fr 1fr 1fr; } }
+.sh-rel-h { font-size: 0.95rem; margin: 0.9rem 0 0.35rem; }
+.sh-rel-list { margin: 0; max-height: 14rem; overflow-y: auto; }
+.sh-rel-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px solid var(--rule); }
+.sh-rel-cover { flex: 0 0 2.4rem; height: 3.2rem; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.sh-rel-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sh-rel-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 0.85rem; }
+.sh-rel-where { color: var(--ink-soft, #666); font-size: 0.78rem; }
+.sh-rel-warn { color: #a33; font-size: 0.78rem; }

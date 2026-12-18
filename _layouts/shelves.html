@@ -63,6 +63,25 @@ layout: default
             <a id="sh-rl-rec" class="ed-link" href="#">Edit the full record</a>
         </div>
     </dialog>
+    <dialog id="sh-rel" class="ed-dialog" data-admin-only aria-labelledby="sh-rel-title">
+        <div class="ed-dialog-head">
+            <h2 id="sh-rel-title">Related materials</h2>
+            <button type="button" id="sh-rel-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="sh-rel-who" class="ed-hint"></p>
+        <p class="ed-hint">Link other copies, editions, volumes or reading-list entries of this book. Links work both ways, and nothing is merged.</p>
+        <h3 class="sh-rel-h">Linked now</h3>
+        <ul id="sh-rel-now" class="sh-rel-list list-unstyled"></ul>
+        <h3 class="sh-rel-h">Add a related record</h3>
+        <input type="search" id="sh-rel-q" class="form-control form-control-sm" placeholder="Search by title, author or object ID&hellip;" autocomplete="off">
+        <p id="sh-rel-sug" class="ed-hint mb-1 mt-2"></p>
+        <ul id="sh-rel-res" class="sh-rel-list list-unstyled"></ul>
+        <p id="sh-rel-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions">
+            <button type="button" id="sh-rel-save" class="btn btn-sm ed-primary">Save</button>
+            <button type="button" id="sh-rel-cancel" class="btn btn-outline-secondary btn-sm">Cancel</button>
+        </div>
+    </dialog>
 </div>
 <script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
 <script>
@@ -74,12 +93,13 @@ layout: default
     var notes = {};
     var LISTS = {{ site.data["reading-lists"] | jsonify }} || [], BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"];
     var STATUSES = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    var DECIDED = {{ site.data["merge-decisions"] | jsonify }} || [];
     var EDIT_URL = {{ '/edit.html' | relative_url | jsonify }};
     ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
     function onList(it) { return it.rlist && it.rlist.toLowerCase() != "unassigned"; }
     {% for s in site.data.shelves %}{% if s.location %}notes[{{ s.location | strip | downcase | jsonify }}] = { description: {{ s.description | default: "" | jsonify }}, capacity: {{ s.capacity | default: "" | strip | jsonify }} };
     {% endif %}{% endfor %}
-    var items = [ {% for i in shelf-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "rlist": {{ i.reading_list | default: "" | strip | jsonify }}, "rblock": {{ i.reading_category | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "disposition": {{ i.disposition | default: "" | strip | jsonify }}, "condition": {{ i.condition | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+    var items = [ {% for i in shelf-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "publisher": {{ i.publisher | default: "" | jsonify }}, "date": {{ i.date | default: "" | strip | jsonify }}, "subject": {{ i.subject | default: "" | jsonify }}, "collection": {{ i.subcollection | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "related": {{ i.related | default: "" | strip | jsonify }}, "rlist": {{ i.reading_list | default: "" | strip | jsonify }}, "rblock": {{ i.reading_category | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "disposition": {{ i.disposition | default: "" | strip | jsonify }}, "condition": {{ i.condition | default: "" | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
 
     function esc(s) { return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function slug(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, "-"); }
@@ -99,6 +119,7 @@ layout: default
 
     /* derived values */
     items.forEach(function(it) {
+        it.relIds = it.related.split(";").map(function(t){ return t.trim(); }).filter(Boolean);
         it.path = it.shelf ? it.shelf.split(SEP).map(function(p){ return p.trim(); }) : [];
         it.prefixes = it.path.map(function(p, i){ return it.path.slice(0, i + 1).join(SEP); });
         it.subjects = it.subject.split(";").map(function(t){ return t.trim(); }).filter(function(t){ return t; });
@@ -245,7 +266,7 @@ layout: default
         var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
             it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
         var rl = onList(it) ? '<span class="sh-rl-badge" data-admin-only>' + esc(it.rlist) + (it.rblock ? ' &middot; ' + esc(it.rblock) : '') + '</span>' : '';
-        return '<li class="tl-card tr-card sh-has-rl"><button type="button" class="sh-rl-btn" data-admin-only data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+        return '<li class="tl-card tr-card sh-has-rl"><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
             '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
             '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
             (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
@@ -365,6 +386,68 @@ layout: default
     $("sh-rl-save").addEventListener("click", function() { saveRl($("sh-rl-list").value, $("sh-rl-block").value, $("sh-rl-status").value); });
     $("sh-rl-none").addEventListener("click", function() { saveRl("", "", ""); });
     $("sh-rl-close").addEventListener("click", function() { rlClose($("sh-rl")); });
+
+    /* ---------- admin: choose related materials of a record ---------- */
+    var rel = { id: "", now: [], orig: [] };
+    var sepPairs = {};
+    DECIDED.forEach(function(d) { if (d.decision == "separate") { var g = String(d.group).split("+"); g.forEach(function(a) { g.forEach(function(b) { if (a != b) { sepPairs[a + "|" + b] = true; } }); }); } });
+    function normT(t) { return String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\[.*?\]/g, "").split(":")[0].replace(/[^a-z0-9 ]/g, " ").replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim(); }
+    function where(it) { return it.shelf ? it.path.slice(-2).join(" \u203a ") : (onList(it) ? it.rlist + " (reading list)" : "Reading-list entry, no shelf"); }
+    function shortTitle(it) { return it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
+    function relRow(it, act, label, extra) {
+        return '<li class="sh-rel-row"><span class="sh-rel-cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span><span class="sh-rel-text"><strong>' + esc(shortTitle(it)) + '</strong><span>' + esc(names(it.creator)) + '</span><span class="sh-rel-where">' + esc(it.id) + ' &middot; ' + esc(where(it)) + (it.disposition ? ' &middot; ' + esc(it.disposition) : '') + '</span>' + (extra || '') + '</span><button type="button" class="btn btn-outline-secondary btn-sm" data-' + act + '="' + esc(it.id) + '">' + label + '</button></li>';
+    }
+    function drawRel() {
+        var me = byId[rel.id];
+        $("sh-rel-now").innerHTML = rel.now.length ? rel.now.map(function(id) { return byId[id] ? relRow(byId[id], "unlink", "Remove") : ''; }).join("") : '<li class="ed-hint">Nothing linked yet.</li>';
+        var q = $("sh-rel-q").value.trim().toLowerCase(), list;
+        if (q) {
+            list = items.filter(function(x) { return x.id != rel.id && rel.now.indexOf(x.id) == -1 && [x.id, x.title, x.creator, names(x.creator)].join(" ").toLowerCase().indexOf(q) != -1; }).slice(0, 12);
+            $("sh-rel-sug").textContent = list.length ? "" : "Nothing matches that search.";
+        } else {
+            var n = normT(me.title);
+            list = n.length > 3 ? items.filter(function(x) { var m = normT(x.title); return x.id != rel.id && rel.now.indexOf(x.id) == -1 && m && (m == n || (n.length > 6 && m.length > 6 && (m.indexOf(n) != -1 || n.indexOf(m) != -1))); }).slice(0, 12) : [];
+            $("sh-rel-sug").textContent = list.length ? "Suggested: records with the same or a similar title." : "No suggestions. Search above.";
+        }
+        $("sh-rel-res").innerHTML = list.map(function(x) { return relRow(x, "link", "Add", sepPairs[rel.id + "|" + x.id] ? '<span class="sh-rel-warn">You marked this pair as not related earlier.</span>' : ''); }).join("");
+    }
+    function openRel(id) {
+        var it = byId[id]; if (!it) { return; }
+        rel.id = id; rel.orig = it.relIds.slice(); rel.now = it.relIds.filter(function(x) { return byId[x]; });
+        $("sh-rel-who").textContent = shortTitle(it) + (it.creator ? " \u00b7 " + names(it.creator) : "") + " \u00b7 " + id;
+        $("sh-rel-q").value = ""; $("sh-rel-msg").textContent = ""; drawRel(); rlOpen($("sh-rel"));
+    }
+    function relBusy(on, msg) { Array.prototype.forEach.call($("sh-rel").querySelectorAll("button"), function(b) { b.disabled = on; }); $("sh-rel-msg").textContent = msg || ""; }
+    function ids(v) { return String(v || "").split(";").map(function(t) { return t.trim(); }).filter(Boolean); }
+    function saveRel() {
+        var me = rel.id, now = rel.now.slice(), orig = rel.orig.filter(function(x) { return byId[x]; });
+        var add = now.filter(function(x) { return orig.indexOf(x) == -1; }), del = orig.filter(function(x) { return now.indexOf(x) == -1; });
+        if (!add.length && !del.length) { rlClose($("sh-rel")); return; }
+        relBusy(true, "Saving\u2026");
+        ShelfData.updateCatalogue("Related records of " + me + ": " + add.map(function(x){ return "+" + x; }).concat(del.map(function(x){ return "-" + x; })).join(" "), function(objs, header) {
+            if (header.indexOf("related") == -1) { throw new Error("The catalogue has no related column yet."); }
+            var o = {}; objs.forEach(function(x) { o[x.objectid] = x; });
+            if (!o[me]) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            function set(a, b, on) { var r = o[a]; if (!r) { return; } var l = ids(r.related).filter(function(x) { return x != b; }); if (on) { l.push(b); } r.related = l.join(";"); }
+            add.forEach(function(x) { set(me, x, true); set(x, me, true); });
+            del.forEach(function(x) { set(me, x, false); set(x, me, false); });
+        }).then(function() {
+            function local(a, b, on) { var r = byId[a]; if (!r) { return; } r.relIds = r.relIds.filter(function(x) { return x != b; }); if (on) { r.relIds.push(b); } r.related = r.relIds.join(";"); }
+            add.forEach(function(x) { local(me, x, true); local(x, me, true); });
+            del.forEach(function(x) { local(me, x, false); local(x, me, false); });
+            rlClose($("sh-rel")); render();
+        }).catch(function(e) { relBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function() { relBusy(false, $("sh-rel-msg").textContent); });
+    }
+    $("sh-grid").addEventListener("click", function(e) { var b = e.target.closest("button[data-rel]"); if (b) { openRel(b.getAttribute("data-rel")); } });
+    $("sh-rel").addEventListener("click", function(e) {
+        var a = e.target.closest("button[data-link]"), u = e.target.closest("button[data-unlink]");
+        if (a) { rel.now.push(a.getAttribute("data-link")); drawRel(); }
+        if (u) { rel.now = rel.now.filter(function(x) { return x != u.getAttribute("data-unlink"); }); drawRel(); }
+    });
+    $("sh-rel-q").addEventListener("input", drawRel);
+    $("sh-rel-save").addEventListener("click", saveRel);
+    $("sh-rel-cancel").addEventListener("click", function() { rlClose($("sh-rel")); });
+    $("sh-rel-close").addEventListener("click", function() { rlClose($("sh-rel")); });
 
     buildSidebar();
     location.hash.slice(1).split("&").forEach(function(p) {
