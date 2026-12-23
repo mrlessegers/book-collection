@@ -63,6 +63,24 @@ layout: default
             <a id="sh-rl-rec" class="ed-link" href="#">Edit the full record</a>
         </div>
     </dialog>
+    <dialog id="sh-mv" class="ed-dialog" data-admin-only aria-labelledby="sh-mv-title">
+        <div class="ed-dialog-head">
+            <h2 id="sh-mv-title">Move to shelf</h2>
+            <button type="button" id="sh-mv-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="sh-mv-who" class="ed-hint"></p>
+        <div class="rg-te-grid">
+            <div><label class="tl-label" for="sh-mv-loc">Shelf location</label><select id="sh-mv-loc" class="form-select form-select-sm"></select></div>
+            <div id="sh-mv-new-wrap" hidden><label class="tl-label" for="sh-mv-new">New location</label><input id="sh-mv-new" class="form-control form-control-sm" type="text" placeholder="Sikatuna - Bookshelf - Level 1"></div>
+            <div><label class="tl-label" for="sh-mv-date">Date shelved</label><input id="sh-mv-date" class="form-control form-control-sm" type="text" placeholder="M/D/YYYY"></div>
+        </div>
+        <p class="ed-hint">Write a new location from biggest to smallest, separated by " - ". The record&rsquo;s reading list is not changed.</p>
+        <p id="sh-mv-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions">
+            <button type="button" id="sh-mv-save" class="btn btn-sm ed-primary">Save</button>
+            <button type="button" id="sh-mv-cancel" class="btn btn-outline-secondary btn-sm">Cancel</button>
+        </div>
+    </dialog>
     <dialog id="sh-rel" class="ed-dialog" data-admin-only aria-labelledby="sh-rel-title">
         <div class="ed-dialog-head">
             <h2 id="sh-rel-title">Related materials</h2>
@@ -138,6 +156,8 @@ layout: default
 
     /* location tree: { name, full, depth, children: {}, items: [] } */
     var root = { children: {}, items: [] };
+    function buildTree() {
+    root.children = {}; root.items = [];
     items.forEach(function(it) {
         var node = root;
         it.path.forEach(function(p, i) {
@@ -146,6 +166,8 @@ layout: default
             node.items.push(it);
         });
     });
+    }
+    buildTree();
     function kids(node) { return Object.keys(node.children).sort(cmpText).map(function(k){ return node.children[k]; }); }
 
     var state = { sort: "location", q: "", sel: {} };
@@ -155,7 +177,8 @@ layout: default
     ];
     GROUPS.forEach(function(g){ state.sel[g[0]] = []; });
 
-    /* stats */
+    /* stats and shelf map (drawn again after a record is moved) */
+    function drawOverview() {
     var unshelved = items.filter(function(i){ return !i.shelf; }).length;
     var leaves = 0; (function count(n){ var k = kids(n); if (!k.length && n !== root) { leaves++; } k.forEach(count); })(root);
     function statTile(n, label, quick, cls) { return '<li class="tr-stat' + (cls ? ' ' + cls : '') + '"><button type="button" data-quick="' + esc(quick) + '"><span class="tr-stat-n">' + n + '</span><span class="tr-stat-label">' + esc(label) + '</span></button></li>'; }
@@ -202,6 +225,8 @@ layout: default
             document.querySelector(".tl-layout").scrollIntoView({ behavior: "smooth", block: "start" });
         });
     });
+    }
+    drawOverview();
 
     /* sidebar */
     function counts(key) { var c = {}; items.forEach(function(it){ it.f[key].forEach(function(v){ c[v] = (c[v] || 0) + 1; }); }); return c; }
@@ -266,7 +291,7 @@ layout: default
         var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
             it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
         var rl = onList(it) ? '<span class="sh-rl-badge" data-admin-only>' + esc(it.rlist) + (it.rblock ? ' &middot; ' + esc(it.rblock) : '') + '</span>' : '';
-        return '<li class="tl-card tr-card sh-has-rl"><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+        return '<li class="tl-card tr-card sh-has-rl"><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button><button type="button" class="sh-rl-btn" data-mv="' + esc(it.id) + '" aria-label="Move ' + esc(it.title) + ' to a shelf" title="Move to a shelf">' + (it.shelf ? 'Move to shelf' : '+ Shelf') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
             '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
             '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
             (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
@@ -448,6 +473,54 @@ layout: default
     $("sh-rel-save").addEventListener("click", saveRel);
     $("sh-rel-cancel").addEventListener("click", function() { rlClose($("sh-rel")); });
     $("sh-rel-close").addEventListener("click", function() { rlClose($("sh-rel")); });
+
+    /* ---------- admin: move a record to a shelf ---------- */
+    var mv = { id: "" };
+    function isoToday() { var d = new Date(), z = function(n){ return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+    function openMv(id) {
+        var it = byId[id]; if (!it) { return; }
+        mv.id = id;
+        var locs = []; items.forEach(function(x){ if (x.shelf && locs.indexOf(x.shelf) == -1) { locs.push(x.shelf); } }); locs.sort(cmpText);
+        $("sh-mv-loc").innerHTML = '<option value="">Not shelved</option>' + locs.map(function(l){ return '<option value="' + esc(l) + '"' + (l == it.shelf ? " selected" : "") + '>' + esc(l) + '</option>'; }).join("") + '<option value="__new">New location\u2026</option>';
+        $("sh-mv-new").value = ""; $("sh-mv-date").value = it.shelf ? it.shelved : today();
+        $("sh-mv-who").textContent = shortTitle(it) + (it.creator ? " \u00b7 " + names(it.creator) : "") + " \u00b7 " + (it.shelf || "Not shelved");
+        $("sh-mv-msg").textContent = ""; syncMv(); rlOpen($("sh-mv"));
+    }
+    function syncMv() { var nw = $("sh-mv-loc").value == "__new"; $("sh-mv-new-wrap").hidden = !nw; $("sh-mv-date").disabled = !$("sh-mv-loc").value; }
+    function mvBusy(on, msg) { Array.prototype.forEach.call($("sh-mv").querySelectorAll("button"), function(b){ b.disabled = on; }); $("sh-mv-msg").textContent = msg || ""; if (!on) { syncMv(); } }
+    function applyShelf(it, loc, date) {
+        it.shelf = loc; it.shelved = loc ? date : "";
+        it.path = loc ? loc.split(SEP).map(function(p){ return p.trim(); }) : [];
+        it.prefixes = it.path.map(function(p, i){ return it.path.slice(0, i + 1).join(SEP); });
+        it.f.location = it.prefixes.length ? it.prefixes : ["No shelf location"];
+        buildTree(); drawOverview(); buildSidebar();
+        GROUPS.forEach(function(g){ state.sel[g[0]] = state.sel[g[0]].filter(function(v){ return counts(g[0])[v]; }); state.sel[g[0]].forEach(function(v){ var cb = document.querySelector('#sh-groups input[data-group="' + g[0] + '"][value="' + CSS.escape(v) + '"]'); if (cb) { cb.checked = true; } }); });
+        render();
+    }
+    function saveMv() {
+        var it = byId[mv.id], id = mv.id, sel = $("sh-mv-loc").value;
+        var loc = sel == "__new" ? $("sh-mv-new").value.split(SEP).map(function(p){ return p.trim(); }).filter(Boolean).join(SEP) : sel;
+        if (sel == "__new" && !loc) { $("sh-mv-msg").textContent = "Write the new location first."; return; }
+        var date = loc ? ($("sh-mv-date").value.trim() || today()) : "";
+        if (loc == it.shelf && date == it.shelved) { rlClose($("sh-mv")); return; }
+        var moved = loc != it.shelf;
+        mvBusy(true, "Saving\u2026");
+        ShelfData.updateCatalogue((loc ? "Move " : "Take off the shelf: ") + shortTitle(it) + (loc ? " to " + loc : ""), function(objs, header) {
+            var o = objs.filter(function(x){ return x.objectid == id; })[0];
+            if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            o.shelf_location = loc; o.date_shelved = date;
+            if (moved && header.indexOf("record_history") != -1) {
+                var h = o.record_history || "", who = (h.match(/\((?:Created|Edited); ([^)]+)\)/) || [0, "A. Mendizabal"])[1], day = isoToday();
+                if (h.indexOf(day + " (Edited") == -1) { o.record_history = (h ? h + " | " : "") + day + " (Edited; " + who + ")"; }
+            }
+        }).then(function() { applyShelf(it, loc, date); rlClose($("sh-mv")); })
+        .catch(function(e) { mvBusy(false, e && e.message ? e.message : "That didn't save."); }).then(function(){ mvBusy(false, $("sh-mv-msg").textContent); });
+    }
+    $("sh-grid").addEventListener("click", function(e) { var b = e.target.closest("button[data-mv]"); if (b) { openMv(b.getAttribute("data-mv")); } });
+    $("sh-mv-loc").addEventListener("change", function() { syncMv(); if ($("sh-mv-loc").value && !$("sh-mv-date").value) { $("sh-mv-date").value = today(); } });
+    $("sh-mv-save").addEventListener("click", saveMv);
+    $("sh-mv-cancel").addEventListener("click", function() { rlClose($("sh-mv")); });
+    $("sh-mv-close").addEventListener("click", function() { rlClose($("sh-mv")); });
 
     buildSidebar();
     location.hash.slice(1).split("&").forEach(function(p) {
