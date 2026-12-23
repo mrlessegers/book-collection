@@ -1972,3 +1972,5 @@ html.is-admin .rg-login-link { display: none; }
 .sh-rel-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 0.85rem; }
 .sh-rel-where { color: var(--ink-soft, #666); font-size: 0.78rem; }
 .sh-rel-warn { color: #a33; font-size: 0.78rem; }
+#sh-mv .rg-te-grid { grid-template-columns: 1fr; }
+@media (min-width: 640px) { #sh-mv .rg-te-grid { grid-template-columns: 2fr 1fr; } #sh-mv #sh-mv-new-wrap { grid-column: 1 / -1; } }
