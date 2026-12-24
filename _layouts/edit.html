@@ -14,6 +14,7 @@ layout: default
         <p id="ed-summary" class="ed-summary" aria-live="polite"></p>
         <div class="ed-bar-actions">
             <button type="button" id="fb-open" class="btn btn-outline-secondary btn-sm">Find a book by title</button>
+            <button type="button" id="pg-open" class="btn btn-outline-secondary btn-sm">Fill page counts</button>
             <button type="button" id="ed-add" class="btn btn-outline-secondary btn-sm">+ Add a book</button>
             <button type="button" id="ed-review-btn" class="btn btn-sm ed-primary" disabled>Review &amp; save</button>
         </div>
@@ -33,6 +34,7 @@ layout: default
                 <option value="no-condition">Missing condition</option>
                 <option value="no-acq">Missing acquisition date</option>
                 <option value="no-isbn">Missing ISBN</option>
+                <option value="no-pages">Missing page count</option>
                 <option value="no-cover">Missing cover image</option>
             </select>
             <p id="ed-count" class="ed-count"></p>
@@ -44,6 +46,17 @@ layout: default
             <form id="ed-form" class="ed-form" autocomplete="off" hidden></form>
         </section>
     </div>
+
+    <dialog id="pg-dialog" class="ed-dialog fb-dialog" aria-labelledby="pg-title">
+        <div class="ed-dialog-head">
+            <h2 id="pg-title">Fill page counts</h2>
+            <button type="button" id="pg-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p class="ed-hint">Looks up each record that has an ISBN and no page count, in Open Library and Google Books. Nothing is saved yet: tick the ones you trust, add them to the form, then use Review &amp; save. Counts that differ between sources are left unticked.</p>
+        <div class="pg-bar"><button type="button" id="pg-go" class="btn btn-sm ed-primary">Start lookup</button> <button type="button" id="pg-stop" class="btn btn-outline-secondary btn-sm" disabled>Stop</button> <span id="pg-msg" class="ed-status" role="status" aria-live="polite"></span></div>
+        <div class="pg-table-wrap"><table class="pg-table" id="pg-table" hidden><thead><tr><th></th><th>Record</th><th>Open Library</th><th>Google Books</th><th>Use</th></tr></thead><tbody id="pg-rows"></tbody></table></div>
+        <div class="rg-te-actions"><button type="button" id="pg-apply" class="btn btn-sm ed-primary" disabled>Add ticked counts to the form</button> <button type="button" id="pg-cancel" class="btn btn-outline-secondary btn-sm">Close</button></div>
+    </dialog>
 
     <dialog id="fb-dialog" class="ed-dialog fb-dialog" aria-labelledby="fb-title">
         <div class="ed-dialog-head">
@@ -234,6 +247,7 @@ layout: default
             if (!isbnOk(d)) { return "w:This ISBN fails its check digit, so a digit may be wrong."; }
             if (/[-\s]/.test(v)) { return "w:Remove hyphens and spaces; the catalog stores digits only."; }
         }
+        if (k == "pages" && v && !/^[1-9]\d{0,4}$/.test(v)) { return "w:Use a whole number of pages, e.g. 336."; }
         if (k == "date" && v && !/\d{3}/.test(v)) { return "w:Use a year such as 1997, or a decade such as 1990s."; }
         if (k == "target_year" && v && !/^\d{4}$/.test(v)) { return "w:Use a four-digit year, e.g. 2027."; }
         if (k == "rating" && v && !/^[1-5]$/.test(v)) { return "w:Use a whole number from 1 to 5."; }
@@ -258,6 +272,7 @@ layout: default
         if (!multiline) { v = v.replace(/\s*[\r\n]+\s*/g, " "); }
         v = v.replace(/[ \t]{2,}/g, " ").trim();
         if (k == "isbn") { v = v.replace(/[-\s]/g, ""); }
+        if (k == "pages") { v = v.replace(/\s*(pp?\.?|pages)$/i, "").replace(/,/g, ""); }
         if (k == "creator" || k == "subject" || k == "condition") { v = parts(v).join(JOIN); }
         return v;
     }
@@ -270,6 +285,7 @@ layout: default
             { k: "publisher", label: "Publisher", type: "combo" },
             { k: "date", label: "Year published", type: "text", short: true, hint: "Of your copy&rsquo;s edition. Use a decade such as 1990s if unsure." },
             { k: "isbn", label: "ISBN", type: "text", short: true, mono: true, hint: "Digits only." },
+            { k: "pages", label: "Pages", type: "text", short: true, hint: "Total pages of your copy. Type it, or use Fill page counts to look it up from the ISBN." },
             { k: "subject", label: "Subjects", type: "tags", hint: "Pick as many as apply. Subject pages are made from these." },
             { k: "subcollection", label: "Collection", type: "combo" }
         ] },
@@ -395,6 +411,7 @@ layout: default
         "no-condition": function(id, r){ return !r.condition; },
         "no-acq": function(id, r){ return !r.date_acquisition; },
         "no-isbn": function(id, r){ return !r.isbn; },
+        "no-pages": function(id, r){ return !r.pages; },
         "no-cover": function(id, r){ return !r.filename; }
     };
     var listTimer = null;
@@ -731,7 +748,7 @@ layout: default
     function fbUse(x) {
         var entry = $("fb-kind").value == "entry", list = $("fb-list").value, block = $("fb-block").value, id = newRecord(), r = added[id];
         function set(k, v) { if (k in r) { setVal(id, k, v); } }
-        set("title", x.title); set("creator", x.authors.map(lastFirst).join("; ")); set("isbn", x.isbn); set("publisher", x.publisher);
+        set("title", x.title); set("creator", x.authors.map(lastFirst).join("; ")); set("isbn", x.isbn); set("publisher", x.publisher); set("pages", x.pages ? String(x.pages) : "");
         set("date", String(x.firstYear || x.year || ""));
         set("filename", x.cover || ""); set("format", x.cover ? "image/jpeg" : ""); set("type", x.cover ? "Image;StillImage" : r.type);
         set("notes", "Edition details" + (x.cover ? " and cover" : "") + " from " + x.source + " (" + x.id + "). Check them against the book before saving.");
@@ -752,6 +769,67 @@ layout: default
     $("fb-form").addEventListener("submit", fbSearch);
     $("fb-nocover").addEventListener("change", fbDraw);
     $("fb-results").addEventListener("click", function(e){ var b = e.target.closest("button[data-i]"); if (b) { fbUse(fbResults[+b.getAttribute("data-i")]); } });
+
+    /* ---------- fill page counts from the ISBN ---------- */
+    var pg = { rows: [], stop: false, running: false };
+    function pgOpen() { var d = $("pg-dialog"); if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } }
+    function pgClose() { pg.stop = true; var d = $("pg-dialog"); if (d.close) { d.close(); } else { d.removeAttribute("open"); } }
+    function pgLookup(isbn) {
+        return fetch({{ '/api/lookup' | relative_url | jsonify }}, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Shelf": "1" }, body: JSON.stringify({ q: isbn }) })
+            .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
+                if (!r.ok) { throw new Error(r.status == 401 ? "Your admin session has ended. Log in again." : (j && j.message) || "The lookup failed (" + r.status + ")."); }
+                var out = { ol: null, gb: null };
+                (j.results || []).forEach(function(x) { if (!x.pages) { return; } if (x.source == "Open Library" && !out.ol) { out.ol = x.pages; } else if (x.source != "Open Library" && !out.gb) { out.gb = x.pages; } });
+                return out;
+            }); });
+    }
+    function pgDraw() {
+        $("pg-table").hidden = !pg.rows.length;
+        $("pg-rows").innerHTML = pg.rows.map(function(r, i) {
+            var pick = r.ol && r.gb ? (r.ol == r.gb ? r.ol : "") : (r.ol || r.gb || "");
+            r.pick = r.pick == null ? String(pick) : r.pick;
+            return '<tr><td><input type="checkbox" data-i="' + i + '" aria-label="Use this count"' + (r.on ? " checked" : "") + '></td><td><strong>' + esc(cleanTitle(r.title)) + '</strong><br><small>' + esc(r.id + " \u00b7 ISBN " + r.isbn) + '</small></td><td>' + (r.ol || "\u2013") + '</td><td>' + (r.gb || "\u2013") + '</td><td><input type="text" class="form-control form-control-sm pg-pick" data-i="' + i + '" value="' + esc(r.pick) + '" inputmode="numeric" aria-label="Pages to use"></td></tr>';
+        }).join("");
+        $("pg-apply").disabled = !pg.rows.some(function(r){ return r.on && /^[1-9]\d{0,4}$/.test(r.pick); });
+    }
+    function pgRun() {
+        if (pg.running) { return; }
+        var todo = allIds().filter(function(id) { var r = cur(id); return r && String(r.isbn || "").replace(/[-\s]/g, "").length >= 10 && !String(r.pages || "").trim(); });
+        pg.rows = []; pg.stop = false; pg.running = true; var done = 0;
+        $("pg-go").disabled = true; $("pg-stop").disabled = false; $("pg-apply").disabled = true;
+        if (!todo.length) { $("pg-msg").textContent = "Every record with an ISBN already has a page count."; $("pg-go").disabled = false; $("pg-stop").disabled = true; pg.running = false; pgDraw(); return; }
+        function step() {
+            if (pg.stop || !todo.length) {
+                pg.running = false; $("pg-go").disabled = false; $("pg-stop").disabled = true;
+                $("pg-msg").textContent = (pg.stop ? "Stopped. " : "Done. ") + pg.rows.length + " page counts found in " + done + " lookups" + (todo.length ? ", " + todo.length + " not tried." : ".");
+                pgDraw(); return;
+            }
+            var id = todo.shift(), r = cur(id), isbn = String(r.isbn).replace(/[-\s]/g, "");
+            $("pg-msg").textContent = "Looking up " + (done + 1) + " of " + (done + 1 + todo.length) + "\u2026";
+            pgLookup(isbn).then(function(o) {
+                if (o.ol || o.gb) { var agree = !o.ol || !o.gb || o.ol == o.gb; pg.rows.push({ id: id, title: r.title, isbn: isbn, ol: o.ol, gb: o.gb, on: agree, pick: agree ? String(o.ol || o.gb) : "" }); if (pg.rows.length % 5 == 0) { pgDraw(); } }
+            }).catch(function(e) { pg.stop = true; $("pg-msg").textContent = e && e.message ? e.message : "The lookup failed."; })
+            .then(function() { done++; setTimeout(step, 250); });
+        }
+        step();
+    }
+    $("pg-open").addEventListener("click", pgOpen);
+    $("pg-close").addEventListener("click", pgClose);
+    $("pg-cancel").addEventListener("click", pgClose);
+    $("pg-go").addEventListener("click", pgRun);
+    $("pg-stop").addEventListener("click", function(){ pg.stop = true; });
+    $("pg-rows").addEventListener("change", function(e) {
+        var i = e.target.getAttribute("data-i"); if (i == null) { return; }
+        if (e.target.type == "checkbox") { pg.rows[+i].on = e.target.checked; } else { pg.rows[+i].pick = e.target.value.replace(/[^\d]/g, ""); e.target.value = pg.rows[+i].pick; pg.rows[+i].on = !!pg.rows[+i].pick; e.target.closest("tr").querySelector("input[type=checkbox]").checked = pg.rows[+i].on; }
+        $("pg-apply").disabled = !pg.rows.some(function(r){ return r.on && /^[1-9]\d{0,4}$/.test(r.pick); });
+    });
+    $("pg-apply").addEventListener("click", function() {
+        var n = 0;
+        pg.rows.forEach(function(r) { if (r.on && /^[1-9]\d{0,4}$/.test(r.pick)) { setVal(r.id, "pages", r.pick); n++; } });
+        pg.rows = pg.rows.filter(function(r){ return !(r.on && /^[1-9]\d{0,4}$/.test(r.pick)); }); pgDraw();
+        $("pg-msg").textContent = n + " page counts added to the form. Close this and use Review & save.";
+        renderList(); if (currentId) { refreshForm(); }
+    });
 
     /* ---------- toolbar and start-up ---------- */
     $("ed-add").addEventListener("click", function() {
