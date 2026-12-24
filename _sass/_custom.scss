@@ -1974,3 +1974,10 @@ html.is-admin .rg-login-link { display: none; }
 .sh-rel-warn { color: #a33; font-size: 0.78rem; }
 #sh-mv .rg-te-grid { grid-template-columns: 1fr; }
 @media (min-width: 640px) { #sh-mv .rg-te-grid { grid-template-columns: 2fr 1fr; } #sh-mv #sh-mv-new-wrap { grid-column: 1 / -1; } }
+
+/* Record page (admin): reading list, related and shelf buttons */
+.item-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.item-admin-btns { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
+.item-admin-btns[hidden] { display: none; }
+.item-admin .sh-rl-btn { font-size: 0.85rem; padding: 0.2rem 0.7rem; }
+.item-admin-note { font-size: 0.85rem; color: var(--ink-soft, #666); }

@@ -27,7 +27,15 @@ gallery: true
                 <p class="eyebrow mb-2" id="item-format"></p>
                 <h1 id="item-title" class="item-title"></h1>
                 <p id="item-byline" class="item-byline"></p>
-                <p class="item-edit" data-admin-only><a id="item-edit" href="{{ '/edit.html' | relative_url }}">Edit this record</a></p>
+                <p class="item-edit item-admin" id="item-admin" data-admin-only>
+                    <a id="item-edit" href="{{ '/edit.html' | relative_url }}">Edit this record</a>
+                    <span class="item-admin-btns" id="item-admin-btns" hidden>
+                        <button type="button" class="sh-rl-btn" id="ia-rl"></button>
+                        <button type="button" class="sh-rl-btn" id="ia-rel"></button>
+                        <button type="button" class="sh-rl-btn" id="ia-mv"></button>
+                    </span>
+                    <span id="ia-note" class="item-admin-note" role="status" aria-live="polite"></span>
+                </p>
             </header>
             <div id="item-metadata"></div>
         </div>
@@ -38,3 +46,30 @@ gallery: true
     </nav>
     <div id="item-nav"></div>
 </div>
+
+{%- assign admin-items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
+<script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
+<script src="{{ '/assets/js/shelf-admin.js' | relative_url }}"></script>
+<script>
+/* admin: reading list, related materials and shelf buttons on the record page */
+(function() {
+    var id = new URLSearchParams(location.search).get("id"); if (!id) { return; }
+    var items = [ {% for i in admin-items %}{ "id": {{ i.objectid | jsonify }}, "title": {{ i.title | strip | jsonify }}, "creator": {{ i.creator | default: "" | strip | jsonify }}, "related": {{ i.related | default: "" | strip | jsonify }}, "rlist": {{ i.reading_list | default: "" | strip | jsonify }}, "rblock": {{ i.reading_category | default: "" | strip | jsonify }}, "status": {{ i.reading_status | default: "" | strip | jsonify }}, "shelf": {{ i.shelf_location | default: "" | strip | jsonify }}, "shelved": {{ i.date_shelved | default: "" | strip | jsonify }}, "img": {% if i.format contains 'image' %}{% if i.filename contains '/' %}{{ i.filename | jsonify }}{% else %}{{ '/objects/' | relative_url | append: i.filename | jsonify }}{% endif %}{% else %}""{% endif %} }{% unless forloop.last %},{% endunless %}{% endfor %} ];
+    var me = items.filter(function(x){ return x.id == id; })[0]; if (!me) { return; }
+    ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
+    var bar = document.getElementById("item-admin-btns"), note = document.getElementById("ia-note");
+    function labels() {
+        var onList = ShelfAdmin.onList(me);
+        document.getElementById("ia-rl").textContent = onList ? "Reading list: " + me.rlist : "+ Reading list";
+        document.getElementById("ia-rel").textContent = me.relIds && me.relIds.length ? "Related (" + me.relIds.length + ")" : "+ Related";
+        document.getElementById("ia-mv").textContent = me.shelf ? "Move to shelf" : "+ Shelf";
+        document.getElementById("ia-mv").title = me.shelf || "Not shelved";
+    }
+    ["rl", "rel", "mv"].forEach(function(k){ document.getElementById("ia-" + k).setAttribute("data-" + k, id); });
+    ShelfAdmin.init({
+        items: items, lists: {{ site.data["reading-lists"] | jsonify }} || [], decided: {{ site.data["merge-decisions"] | jsonify }} || [], editUrl: {{ '/edit.html' | relative_url | jsonify }},
+        refresh: function() { labels(); note.textContent = "Saved. The details below update after the site rebuilds, in about a minute."; }
+    });
+    labels(); bar.hidden = false;
+})();
+</script>
