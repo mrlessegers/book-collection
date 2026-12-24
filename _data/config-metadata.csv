@@ -3,6 +3,7 @@ creator,Author,true,,Bibliographic
 date,Published,,,Bibliographic
 publisher,Publisher,,,Bibliographic
 isbn,ISBN,,,Bibliographic
+pages,Pages,,,Bibliographic
 subject,Subjects,true,,Classification
 subcollection,Sub-collection,true,,Classification
 reading_list,Reading list,true,,Classification
