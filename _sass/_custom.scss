@@ -1981,3 +1981,10 @@ html.is-admin .rg-login-link { display: none; }
 .item-admin-btns[hidden] { display: none; }
 .item-admin .sh-rl-btn { font-size: 0.85rem; padding: 0.2rem 0.7rem; }
 .item-admin-note { font-size: 0.85rem; color: var(--ink-soft, #666); }
+
+/* Edit page: fill page counts */
+.pg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.6rem 0; }
+.pg-table-wrap { max-height: 50vh; overflow: auto; margin: 0.5rem 0; }
+.pg-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.pg-table th, .pg-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rule, #ddd); text-align: left; vertical-align: top; }
+.pg-table .pg-pick { width: 5rem; }
