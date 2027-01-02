@@ -3,8 +3,8 @@
    so edits made elsewhere are never overwritten. Changes are queued so two clicks never race each other. */
 (function () {
     "use strict";
-    var cfg = { api: "/api/github", csv: "_data/adrians-shelf-metadata.csv", lists: "_data/reading-lists.csv" };
-    var LIST_HEADER = ["name", "status", "description", "blocks"];
+    var cfg = { api: "/api/github", csv: "_data/adrians-shelf-metadata.csv", lists: "_data/reading-lists.csv", monthly: "_data/monthly-lists.csv" };
+    var LIST_HEADER = ["name", "status", "description", "blocks"], MONTHLY_HEADER = ["name", "description"];
 
     function parseCSV(text) {
         var rows = [], row = [], f = "", q = false, i = 0, c;
@@ -75,6 +75,8 @@
     function updateCatalogue(message, fn) { return change(cfg.csv, message, [], fn); }
     function updateLists(message, fn) { return change(cfg.lists, message, LIST_HEADER, fn, true); }
 
+    function updateMonthly(message, fn) { return change(cfg.monthly, message, MONTHLY_HEADER, fn, true); }
+
     function nextId(objs) {
         var max = 0, width = 5;
         objs.forEach(function (o) { var m = String(o.objectid || "").match(/^book_(\d+)$/); if (m) { width = Math.max(width, m[1].length); if (+m[1] > max) { max = +m[1]; } } });
@@ -99,5 +101,5 @@
     }
     function config(c) { Object.keys(c || {}).forEach(function (k) { cfg[k] = c[k]; }); }
 
-    window.ShelfData = { config: config, updateCatalogue: updateCatalogue, updateLists: updateLists, nextId: nextId, lastFirst: lastFirst, lookup: lookup, parseCSV: parseCSV, toCSV: toCSV, objsOf: objsOf };
+    window.ShelfData = { config: config, updateCatalogue: updateCatalogue, updateLists: updateLists, updateMonthly: updateMonthly, nextId: nextId, lastFirst: lastFirst, lookup: lookup, parseCSV: parseCSV, toCSV: toCSV, objsOf: objsOf };
 })();
