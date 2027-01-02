@@ -72,6 +72,11 @@ layout: default
         <button type="button" id="rg-bulk-move" class="btn btn-sm ed-primary">Move</button>
         <label class="tl-label" for="rg-bulk-status">Status</label><select id="rg-bulk-status" class="form-select form-select-sm"></select>
         <button type="button" id="rg-bulk-setst" class="btn btn-outline-secondary btn-sm">Set status</button>
+        <label class="tl-label" for="rg-bulk-sub">Sub-group</label><input id="rg-bulk-sub" class="form-control form-control-sm" list="rg-bulk-subs" placeholder="Name, e.g. Japanese Horror" autocomplete="off"><datalist id="rg-bulk-subs"></datalist>
+        <button type="button" id="rg-bulk-mksub" class="btn btn-sm ed-primary" title="Puts the selected books in this sub-group and numbers them 1, 2, 3 in the order you ticked them">Make sub-group</button>
+        <button type="button" id="rg-bulk-num" class="btn btn-outline-secondary btn-sm" title="Keeps their sub-group, renumbers them in the order you ticked them">Number in order</button>
+        <button type="button" id="rg-bulk-unsub" class="btn btn-outline-secondary btn-sm">Out of sub-group</button>
+        <span class="ed-hint">Tick books in reading order: the numbers follow your ticks.</span>
         <button type="button" id="rg-bulk-remove" class="btn btn-outline-secondary btn-sm">Take off the list</button>
         <button type="button" id="rg-bulk-clear" class="btn btn-outline-secondary btn-sm">Clear selection</button>
     </div>
@@ -638,7 +643,9 @@ layout: default
     $("rg-now-grid").addEventListener("click", function (e) { var p = e.target.closest("button[data-edit]"); if (p) { openTile(p.getAttribute("data-edit")); } });
 
     /* ---------- select several books and move them together (admin) ---------- */
-    function picks() { return Object.keys(sel).filter(function (id) { return sel[id] && by[id]; }); }
+    var selN = 0, selOrd = {};
+    function picks() { return Object.keys(sel).filter(function (id) { return sel[id] && by[id]; }).sort(function (a, b) { return (selOrd[a] || 0) - (selOrd[b] || 0); }); }
+    function subNames() { var n = {}; recs.forEach(function (r) { var s = String(r.series || "").trim(); if (s) { n[s] = 1; } }); return Object.keys(n).sort(); }
     function drawBulk() {
         var ids = picks(), bar = $("rg-bulk");
         bar.hidden = !editing || !ids.length;
@@ -650,22 +657,25 @@ layout: default
         $("rg-bulk-block").innerHTML = '<option value="">Choose a block…</option><option value="__none">No block</option>' + blocks.map(function (b) { return '<option>' + esc(b) + '</option>'; }).join("");
         $("rg-bulk-status").innerHTML = '<option value="">Choose a status…</option>' + STATUSES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join("");
         $("rg-bulk-block").value = cur; $("rg-bulk-status").value = curS;
+        $("rg-bulk-subs").innerHTML = subNames().map(function (s) { return '<option value="' + esc(s) + '">'; }).join("");
     }
     function bulkBusy(on) { Array.prototype.forEach.call($("rg-bulk").querySelectorAll("button,select"), function (b) { b.disabled = on; }); }
-    function bulkApply(patch, label) {
+    function bulkApply(patchIn, label) {
         var ids = picks(); if (!ids.length) { return; }
+        var patches = {}; ids.forEach(function (id, i) { patches[id] = typeof patchIn == "function" ? patchIn(id, i) : patchIn; });
         bulkBusy(true); say("Saving " + ids.length + " book" + (ids.length == 1 ? "" : "s") + "…");
         ShelfData.updateCatalogue(label + ": " + ids.length + " book" + (ids.length == 1 ? "" : "s") + " (reading list)", function (objs) {
             var o = {}; objs.forEach(function (x) { o[x.objectid] = x; });
             ids.forEach(function (id) {
                 if (!o[id]) { throw new Error("A selected record is no longer in the catalogue. Reload the page."); }
+                var patch = patches[id];
                 Object.keys(patch).forEach(function (k) { o[id][k] = patch[k]; });
                 if (patch.reading_status == "Done" && !o[id].date_read) { o[id].date_read = todayUS(); }
                 if (patch.reading_status == "Currently reading" && !o[id].date_started) { o[id].date_started = todayUS(); }
             });
         }).then(function () {
             ids.forEach(function (id) {
-                var r = by[id]; Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
+                var patch = patches[id], r = by[id]; Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
                 if (patch.reading_status == "Done" && !r.date_read) { r.date_read = todayUS(); }
                 if (patch.reading_status == "Currently reading" && !r.date_started) { r.date_started = todayUS(); }
             });
@@ -675,16 +685,19 @@ layout: default
     $("rg-bulk-move").addEventListener("click", function () { var v = $("rg-bulk-block").value; if (!v) { say("Choose a block first.", true); return; } bulkApply({ reading_category: v == "__none" ? "" : v }, "Move to " + (v == "__none" ? "no block" : v)); });
     $("rg-bulk-setst").addEventListener("click", function () { var v = $("rg-bulk-status").value; if (!v) { say("Choose a status first.", true); return; } bulkApply({ reading_status: v }, "Set status " + v); });
     $("rg-bulk-remove").addEventListener("click", function () { var n = picks().length; if (window.confirm("Take " + n + " book" + (n == 1 ? "" : "s") + " off their reading list? They stay in the catalogue.")) { bulkApply({ reading_list: "Unassigned" }, "Take off the list"); } });
+    $("rg-bulk-mksub").addEventListener("click", function () { var v = $("rg-bulk-sub").value.trim(); if (!v) { say("Type a sub-group name first.", true); return; } bulkApply(function (id, i) { return { series: v, reading_order: String(i + 1) }; }, "Sub-group " + v); });
+    $("rg-bulk-num").addEventListener("click", function () { bulkApply(function (id, i) { return { reading_order: String(i + 1) }; }, "Number in reading order"); });
+    $("rg-bulk-unsub").addEventListener("click", function () { bulkApply({ series: "", reading_order: "" }, "Out of sub-group"); });
     $("rg-bulk-clear").addEventListener("click", function () { sel = {}; refreshAll(); });
     function onPick(e) {
         var c = e.target.closest ? e.target.closest("input[data-pick]") : null; if (!c) { return; }
-        sel[c.getAttribute("data-pick")] = c.checked; var li = c.closest("li"); if (li) { li.classList.toggle("rg-picked", c.checked); } drawBulk();
+        sel[c.getAttribute("data-pick")] = c.checked; if (c.checked) { selOrd[c.getAttribute("data-pick")] = ++selN; } var li = c.closest("li"); if (li) { li.classList.toggle("rg-picked", c.checked); } drawBulk();
     }
     $("rg-blocks").addEventListener("change", onPick); $("rg-now-grid").addEventListener("change", onPick);
     $("rg-blocks").addEventListener("click", function (e) {
         var b = e.target.closest ? e.target.closest("button[data-selall]") : null; if (!b) { return; }
         var boxes = Array.prototype.slice.call(b.closest(".rg-block").querySelectorAll("input[data-pick]")), all = boxes.every(function (x) { return x.checked; });
-        boxes.forEach(function (x) { x.checked = !all; sel[x.getAttribute("data-pick")] = !all; x.closest("li").classList.toggle("rg-picked", !all); });
+        boxes.forEach(function (x) { x.checked = !all; sel[x.getAttribute("data-pick")] = !all; if (!all) { selOrd[x.getAttribute("data-pick")] = ++selN; } x.closest("li").classList.toggle("rg-picked", !all); });
         b.textContent = all ? "Select all" : "Clear"; drawBulk();
     });
 
