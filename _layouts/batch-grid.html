@@ -29,8 +29,13 @@ table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-
 .bt td.bt-ed input { width: 100%; height: 100%; border: 0; padding: .2rem .45rem; font: inherit; background: #fff; color: #000; outline: 2px solid #0d6efd; outline-offset: -2px; }
 .bt-msg { min-height: 1.4rem; }
 .bt-cols { position: relative; }
-.bt-cols > div { position: absolute; z-index: 10; background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #ccc); padding: .5rem .75rem; min-width: 14rem; max-height: 22rem; overflow: auto; }
+.bt-cols > div { position: absolute; z-index: 10; width: 26rem; background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #ccc); padding: .5rem .75rem; min-width: 14rem; max-height: 22rem; overflow: auto; }
 .bt-cols label { display: block; font-size: .85rem; }
+.bt-grp { display: block; margin-top: .5rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #666; }
+.bt-presets { margin-bottom: .25rem; display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+#bt-fx { width: 100%; font-family: inherit; }
+.bt-fxrow { display: flex; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.bt-fxrow span { font-size: .75rem; text-transform: uppercase; color: #666; white-space: nowrap; }
 </style>
 <div class="container-fluid py-4 bt-wrap">
     {{ content }}
@@ -45,8 +50,9 @@ table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-
     </div>
     <p id="bt-count" class="ed-hint mb-1"></p>
     <p id="bt-msg" class="bt-msg ed-status" role="status" aria-live="polite"></p>
+    <div class="bt-fxrow"><span id="bt-fxl">Cell</span><input id="bt-fx" class="form-control form-control-sm" placeholder="Select a cell to see and edit its full text here" disabled></div>
     <div class="bt-scroll" id="bt-scroll" tabindex="0" aria-label="Spreadsheet of books"><table class="bt" id="bt"></table></div>
-    <p class="ed-hint mt-2">Click a cell and type to replace it; Enter, F2 or double-click to edit what is there. Arrow keys move (hold Shift to select a block), Tab and Enter move on, Delete clears, Ctrl+C / Ctrl+V copy and paste (also from a spreadsheet), Ctrl+D fills down, Ctrl+Z undoes, Ctrl+S saves. Yellow cells are not saved yet. Changing a shelf location also sets the date shelved to today unless you edit that cell too.</p>
+    <p class="ed-hint mt-2">The bar above the grid shows the full text of the selected cell (handy for notes and reviews); type there and press Enter to change it. Click a cell and type to replace it; Enter, F2 or double-click to edit what is there. Arrow keys move (hold Shift to select a block), Tab and Enter move on, Delete clears, Ctrl+C / Ctrl+V copy and paste (also from a spreadsheet), Ctrl+D fills down, Ctrl+Z undoes, Ctrl+S saves. Yellow cells are not saved yet. Changing a shelf location also sets the date shelved to today unless you edit that cell too.</p>
     <datalist id="bt-dl"></datalist>
 </div>
 
@@ -80,20 +86,32 @@ table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-
         monthly_list: (MONTHLY || []).map(function (l) { return l.name; }).concat(distinct("monthly_list")).filter(function (x, i, a) { return x && a.indexOf(x) == i; }),
         shelf_location: distinct("shelf_location"), subject: distinct("subject"), publisher: distinct("publisher")
     };
-    /* columns: k key, l label, w width in rem, t rule */
-    var COLS = [
-        { k: "objectid", l: "ID", w: 5.5, ro: true }, { k: "title", l: "Title", w: 22 }, { k: "creator", l: "Author", w: 14 }, { k: "publisher", l: "Publisher", w: 12 },
-        { k: "date", l: "Published", w: 6 }, { k: "isbn", l: "ISBN", w: 9 }, { k: "pages", l: "Pages", w: 5, t: "int" }, { k: "subject", l: "Subject", w: 11 },
-        { k: "shelf_location", l: "Shelf location", w: 20 }, { k: "date_shelved", l: "Date shelved", w: 8, t: "date" },
-        { k: "disposition", l: "Disposition", w: 9 }, { k: "condition", l: "Condition", w: 8 }, { k: "copies", l: "Copies", w: 10 },
-        { k: "reading_status", l: "Status", w: 10, t: "status" }, { k: "reading_priority", l: "Priority", w: 7 }, { k: "target_year", l: "Target year", w: 6 },
-        { k: "reading_list", l: "Reading list", w: 13 }, { k: "reading_category", l: "Block", w: 10 }, { k: "monthly_list", l: "Monthly list", w: 11 },
-        { k: "date_started", l: "Started", w: 8, t: "date" }, { k: "date_read", l: "Finished", w: 8, t: "date" }, { k: "rating", l: "Rating", w: 5, t: "rating" },
-        { k: "review", l: "Review", w: 14 }, { k: "notes", l: "Notes", w: 18 }, { k: "mode_acquisition", l: "How acquired", w: 9 }, { k: "date_acquisition", l: "Acquired", w: 7 }, { k: "previous_owner", l: "Previous owner", w: 10 }
-    ].filter(function (c) { return HEADER.indexOf(c.k) != -1; });
+    /* columns: every column of the catalogue. k key, l label, w width in rem, g group, t rule, ro read-only */
+    var KNOWN = [
+        { k: "objectid", l: "ID", w: 5.5, ro: true, g: "Bibliographic" }, { k: "title", l: "Title", w: 22, g: "Bibliographic" }, { k: "creator", l: "Author", w: 14, g: "Bibliographic" },
+        { k: "publisher", l: "Publisher", w: 12, g: "Bibliographic" }, { k: "date", l: "Published", w: 6, g: "Bibliographic" }, { k: "isbn", l: "ISBN", w: 9, g: "Bibliographic" },
+        { k: "pages", l: "Pages", w: 5, t: "int", g: "Bibliographic" }, { k: "subject", l: "Subject", w: 11, g: "Bibliographic" }, { k: "subcollection", l: "Collection", w: 10, g: "Bibliographic" },
+        { k: "type", l: "Type", w: 8, g: "Record" }, { k: "format", l: "Format", w: 8, g: "Record" }, { k: "filename", l: "Cover file", w: 14, g: "Record" },
+        { k: "youtubeid", l: "YouTube ID", w: 8, g: "Record" }, { k: "vimeoid", l: "Vimeo ID", w: 8, g: "Record" }, { k: "image_other", l: "Other images", w: 12, g: "Record" },
+        { k: "rights", l: "Rights", w: 14, g: "Record" }, { k: "record_history", l: "Record history", w: 16, g: "Record" },
+        { k: "related", l: "Related (read-only)", w: 12, ro2: true, g: "Record" },
+        { k: "shelf_location", l: "Shelf location", w: 20, g: "Shelf" }, { k: "date_shelved", l: "Date shelved", w: 8, t: "date", g: "Shelf" },
+        { k: "disposition", l: "Disposition", w: 9, g: "Shelf" }, { k: "condition", l: "Condition", w: 8, g: "Shelf" }, { k: "copies", l: "Copies", w: 10, g: "Shelf" },
+        { k: "reading_status", l: "Status", w: 10, t: "status", g: "Reading" }, { k: "reading_priority", l: "Priority", w: 7, g: "Reading" }, { k: "target_year", l: "Target year", w: 6, g: "Reading" },
+        { k: "reading_list", l: "Reading list", w: 13, g: "Reading" }, { k: "reading_category", l: "Block", w: 10, g: "Reading" }, { k: "monthly_list", l: "Monthly list", w: 11, g: "Reading" },
+        { k: "date_started", l: "Started", w: 8, t: "date", g: "Reading" }, { k: "date_read", l: "Finished", w: 8, t: "date", g: "Reading" }, { k: "rating", l: "Rating", w: 5, t: "rating", g: "Reading" },
+        { k: "review", l: "Review", w: 14, g: "Reading" },
+        { k: "mode_acquisition", l: "How acquired", w: 9, g: "Acquisition" }, { k: "date_acquisition", l: "Acquired", w: 7, g: "Acquisition" }, { k: "previous_owner", l: "Previous owner", w: 10, g: "Acquisition" },
+        { k: "notes", l: "Notes", w: 18, g: "Record" }
+    ];
+    var COLS = KNOWN.filter(function (c) { return HEADER.indexOf(c.k) != -1; });
+    HEADER.forEach(function (k) { if (!COLS.some(function (c) { return c.k == k; })) { COLS.push({ k: k, l: k.replace(/_/g, " ").replace(/^./, function (m) { return m.toUpperCase(); }), w: 10, g: "Other" }); } });
+    COLS.forEach(function (c) { if (c.ro2) { c.ro = true; } });
+    var GROUPS = ["Bibliographic", "Shelf", "Reading", "Acquisition", "Record", "Other"].filter(function (g) { return COLS.some(function (c) { return c.g == g; }); });
+    sugg.subcollection = distinct("subcollection"); sugg.mode_acquisition = distinct("mode_acquisition"); sugg.previous_owner = distinct("previous_owner"); sugg.type = distinct("type"); sugg.format = distinct("format"); sugg.date_acquisition = distinct("date_acquisition");
     var DEFAULT_ON = ["objectid", "title", "creator", "publisher", "date", "shelf_location", "disposition", "condition", "reading_status", "reading_list", "date_read", "rating", "notes"];
     var on = {};
-    try { var saved = JSON.parse(localStorage.getItem("batchCols") || "null"); if (saved) { on = saved; } } catch (e) {}
+    try { var saved = JSON.parse(localStorage.getItem("batchCols2") || "null"); if (saved) { on = saved; } } catch (e) {}
     if (!Object.keys(on).length) { DEFAULT_ON.forEach(function (k) { on[k] = true; }); }
     on.objectid = true;
     function cols() { return COLS.filter(function (c) { return on[c.k]; }); }
@@ -174,6 +192,12 @@ table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-
         if (n.r1 - n.r0 > 400) { n.r1 = n.r0 + 400; }
         for (r = n.r0; r <= n.r1; r++) { for (c = n.c0; c <= n.c1; c++) { td = tdAt(r, c); if (td) { td.classList.add("bt-sel"); } } }
         td = tdAt(sel.r1, sel.c1); if (td) { td.classList.add("bt-cur"); keepVisible(td); }
+        syncFx();
+    }
+    function syncFx() {
+        var c = cols()[sel.c1], r = view[sel.r1], fx = $("bt-fx");
+        if (!c || !r || document.activeElement == fx) { if (!c || !r) { fx.value = ""; fx.disabled = true; } return; }
+        fx.disabled = !!c.ro; fx.value = val(r, c.k); $("bt-fxl").textContent = (c.l || c.k) + " \u00b7 " + r.objectid;
     }
     function keepVisible(td) {
         var box = $("bt-scroll"), a = td.getBoundingClientRect(), b = box.getBoundingClientRect();
@@ -298,14 +322,26 @@ table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-
         say(cnt ? "Filled " + cnt + " cell" + (cnt == 1 ? "" : "s") + ". Not saved yet." : "Nothing to fill.");
     }
 
+    $("bt-fx").addEventListener("keydown", function (e) {
+        if (e.key == "Enter") { e.preventDefault(); var v = $("bt-fx").value; apply(function (b) { setVal(sel.r1, sel.c1, v, b); }); $("bt-scroll").focus(); }
+        else if (e.key == "Escape") { e.preventDefault(); $("bt-scroll").focus(); syncFx(); }
+    });
+    $("bt-fx").addEventListener("blur", function () { syncFx(); });
+
     /* ---------- toolbar ---------- */
     function drawColList() {
-        $("bt-collist").innerHTML = COLS.map(function (c) { return '<label><input type="checkbox" data-col="' + c.k + '"' + (on[c.k] ? " checked" : "") + (c.k == "objectid" ? " disabled" : "") + '> ' + esc(c.l) + '</label>'; }).join("");
+        $("bt-collist").innerHTML = '<div class="bt-presets">Show: ' + GROUPS.map(function (g) { return '<button type="button" class="btn btn-outline-secondary btn-sm" data-grp="' + g + '">' + g + '</button>'; }).join(" ") +
+            ' <button type="button" class="btn btn-outline-secondary btn-sm" data-grp="__all">All columns</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-grp="__default">Default</button></div>' +
+            GROUPS.map(function (g) { return '<strong class="bt-grp">' + g + '</strong>' + COLS.filter(function (c) { return c.g == g; }).map(function (c) { return '<label><input type="checkbox" data-col="' + c.k + '"' + (on[c.k] ? " checked" : "") + (c.k == "objectid" ? " disabled" : "") + '> ' + esc(c.l) + '</label>'; }).join(""); }).join("");
     }
-    $("bt-collist").addEventListener("change", function (e) {
-        var k = e.target.getAttribute("data-col"); if (!k) { return; } on[k] = e.target.checked;
-        try { localStorage.setItem("batchCols", JSON.stringify(on)); } catch (x) {}
-        sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; render();
+    function saveCols() { try { localStorage.setItem("batchCols2", JSON.stringify(on)); } catch (x) {} sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; drawColList(); render(); }
+    $("bt-collist").addEventListener("change", function (e) { var k = e.target.getAttribute("data-col"); if (!k) { return; } on[k] = e.target.checked; saveCols(); $("bt-colbox").open = true; });
+    $("bt-collist").addEventListener("click", function (e) {
+        var g = e.target.getAttribute && e.target.getAttribute("data-grp"); if (!g) { return; }
+        if (g == "__all") { COLS.forEach(function (c) { on[c.k] = true; }); }
+        else if (g == "__default") { on = {}; DEFAULT_ON.forEach(function (k) { on[k] = true; }); }
+        else { on = { objectid: true, title: true }; COLS.forEach(function (c) { if (c.g == g) { on[c.k] = true; } }); }
+        saveCols(); $("bt-colbox").open = true;
     });
     $("bt-sec").addEventListener("change", function () { if (guard()) { edits = {}; undo = []; sortKey = ""; sortDir = 1; sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; say(""); build(); } else { $("bt-sec").value = lastSec; } lastSec = $("bt-sec").value; });
     var lastSec = "__all", qT = 0;
