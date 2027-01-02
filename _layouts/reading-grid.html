@@ -272,9 +272,10 @@ layout: default
     }
     /* a short note after a block or sub-group name; edited in place when one list is open */
     function noteText(key) { var t = ""; pickedNames().forEach(function (n) { var m = meta[n]; if (!t && m && m.notes && m.notes[key]) { t = m.notes[key]; } }); return t; }
+    function noteLine(key) { var t = noteText(key); return t ? '<p class="rg-note">' + esc(t) + '</p>' : ""; }
     function noteHtml(key) {
         var t = noteText(key), one = singleList();
-        return (t ? ' <span class="rg-note">' + esc(t) + '</span>' : '') + (editing && one ? ' <button type="button" class="rg-noteb" data-note="' + esc(key) + '">' + (t ? "✎ note" : "+ note") + '</button>' : '');
+        return (editing && one ? ' <button type="button" class="rg-noteb" data-note="' + esc(key) + '">' + (t ? "✎ note" : "+ note") + '</button>' : '');
     }
     function render() {
         var on = pickedNames(), multi = on.length > 1, one = singleList(), edit1 = editing && !!one, mode = edit1 ? "block" : $("rg-group").value, seenK = {};
@@ -307,14 +308,14 @@ layout: default
             var loose = [], groups = {}, names = [];
             items.forEach(function (r) { var s = String(r.series || "").trim(); if (!s) { loose.push(r); } else { if (!groups[s]) { groups[s] = []; names.push(s); } groups[s].push(r); } });
             var html = loose.length || add || !names.length ? '<ul class="rg-grid list-unstyled">' + loose.map(function (r) { return tile(r); }).join("") + add + '</ul>' : "";
-            names.sort().forEach(function (s) { html += '<div class="rg-subgroup"><h4 class="rg-sub">' + esc(s) + noteHtml(s) + ' <small>' + groups[s].length + (groups[s].length == 1 ? " book" : " books") + '</small></h4><ul class="rg-grid list-unstyled">' + groups[s].map(function (r) { return tile(r, true); }).join("") + '</ul></div>'; });
+            names.sort().forEach(function (s) { html += '<div class="rg-subgroup"><h4 class="rg-sub">' + esc(s) + noteHtml(s) + ' <small>' + groups[s].length + (groups[s].length == 1 ? " book" : " books") + '</small></h4>' + noteLine(s) + '<ul class="rg-grid list-unstyled">' + groups[s].map(function (r) { return tile(r, true); }).join("") + '</ul></div>'; });
             return html;
         }
         function sec(b, full) {
             var d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
             if (!items.length && !edit1) { return ""; }
             var add = edit1 && b != "Other" ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" data-block="' + esc(b) + '"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
-            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + noteHtml(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3>' + gridHtml(items, add) + '</section>';
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + noteHtml(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3>' + noteLine(b) + gridHtml(items, add) + '</section>';
         }
         function stackHtml() {
             return on.map(function (n) {
@@ -718,7 +719,7 @@ layout: default
         var key = b.getAttribute("data-note"), box = document.createElement("span"); box.className = "rg-noteedit";
         box.innerHTML = '<input class="form-control form-control-sm" maxlength="300" placeholder="A note on this selection" aria-label="Note for ' + esc(key) + '"> <button type="button" class="btn btn-sm ed-primary">Save</button> <button type="button" class="btn btn-outline-secondary btn-sm">Cancel</button>';
         var inp = box.querySelector("input"); inp.value = noteText(key);
-        var old = b.parentNode.querySelector(".rg-note"); if (old) { old.style.display = "none"; }
+        var old = b.parentNode.nextElementSibling; if (old && old.className == "rg-note") { old.style.display = "none"; }
         b.parentNode.replaceChild(box, b); inp.focus();
         box.querySelector(".ed-primary").addEventListener("click", function () { saveNote(key, inp.value.trim()); });
         box.querySelectorAll("button")[1].addEventListener("click", function () { render(); });

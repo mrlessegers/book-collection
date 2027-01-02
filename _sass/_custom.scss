@@ -2034,8 +2034,7 @@ html.is-admin .rg-login-link { display: none; }
 .rg-subgroup { margin: 1.25rem 0 0.5rem 0.4rem; padding: 0.15rem 0 0.6rem 1rem; border-left: 3px solid var(--accent); background: linear-gradient(90deg, var(--accent-wash), transparent 40%); }
 .rg-sub { margin: 0.3rem 0 0.7rem; font-size: 1rem; font-weight: 600; color: var(--accent-deep); }
 .rg-sub small { font-weight: 400; color: #6b6b6b; margin-left: 0.4rem; }
-.rg-note { font-size: 0.85rem; font-weight: 400; font-style: italic; color: var(--ink-soft); margin-left: 0.5rem; }
-.rg-note::before { content: "\2014\00a0"; }
+.rg-note { margin: -0.25rem 0 0.75rem; max-width: 60rem; font-size: 0.88rem; font-style: italic; line-height: 1.45; color: var(--ink-soft); }
 .rg-noteb { font-size: 0.7rem; padding: 0.05rem 0.45rem; margin-left: 0.4rem; border: 1px dashed var(--rule-strong); border-radius: 999px; background: transparent; color: var(--ink-soft); cursor: pointer; font-weight: 400; }
 .rg-noteedit { display: inline-flex; gap: 0.4rem; align-items: center; margin-left: 0.5rem; font-weight: 400; }
 .rg-noteedit input { min-width: 22rem; }
