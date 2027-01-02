@@ -225,11 +225,13 @@ layout: default
     function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
     function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
     function year(r) { var m = String(r.date || "").match(/-?\d{3,4}/); return m ? +m[0] : null; }
+    /* "Abe, Kobo" and "Abe, Kōbō" are one author: ignore accents and case when grouping */
+    function authorKey(r) { var c = String(r.creator || ""); return (c.normalize ? c.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : c).toLowerCase(); }
     function ord(r) { var n = parseFloat(r.reading_order); return isNaN(n) ? null : n; }
     /* same author together, then in reading order (books without an order come last), then by title */
     function byName(x, y) {
         var a = ord(x), b = ord(y);
-        return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || (a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a - b) || title(x.title).localeCompare(title(y.title));
+        return (!x.creator) - (!y.creator) || authorKey(x).localeCompare(authorKey(y)) || (a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a - b) || title(x.title).localeCompare(title(y.title));
     }
     function cmp(mode) {
         function numc(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
