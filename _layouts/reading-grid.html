@@ -170,7 +170,8 @@ layout: default
     recs.forEach(function (r) { by[r.objectid] = r; });
     /* lists: name, status, description and the ordered blocks (sub-categories) of each list */
     var meta = {};
-    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean) }; } });
+    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean), def: /^(1|true|yes|y)$/i.test(String(l.default || "").trim()) }; } });
+    function defaultList() { var k = Object.keys(meta).filter(function (n) { return meta[n].def; })[0]; return k || DEFAULT_CYCLE; }
     function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
     function state(r) {
         var all = [r].concat(related(r)), s = all.map(function (x) { return x.reading_status; });
@@ -192,7 +193,7 @@ layout: default
         if (editing) { Object.keys(meta).forEach(function (k) { set[k] = 1; }); }
         names = Object.keys(set).sort(function (a, b) { return num(b) - num(a) || a.localeCompare(b); });
         Object.keys(picked).forEach(function (k) { if (names.indexOf(k) == -1) { delete picked[k]; } });
-        if (!pickedNames().length && names.length) { picked[names.indexOf(DEFAULT_CYCLE) != -1 ? DEFAULT_CYCLE : names[0]] = true; }
+        if (!pickedNames().length && names.length) { picked[names.indexOf(defaultList()) != -1 ? defaultList() : names[0]] = true; }
     }
     function pickedNames() { return names.filter(function (n) { return picked[n]; }); }
     function singleList() { var p = pickedNames(); return p.length == 1 ? p[0] : ""; }
@@ -208,7 +209,7 @@ layout: default
     function drawPicker() {
         drawSummary();
         $("rg-cycle-panel").innerHTML = '<div class="rg-multi-tools"><button type="button" data-act="all">Select all</button><button type="button" data-act="none">Clear</button></div>' +
-            names.map(function (k) { return '<label class="rg-opt"><input type="checkbox" value="' + esc(k) + '"' + (picked[k] ? " checked" : "") + '> <span>' + esc(k) + '</span> <small>(' + count(k) + ')</small></label>'; }).join("");
+            names.map(function (k) { return '<label class="rg-opt"><input type="checkbox" value="' + esc(k) + '"' + (picked[k] ? " checked" : "") + '> <span>' + esc(k) + '</span> <small>(' + count(k) + ')</small>' + (meta[k] && meta[k].def ? ' <small title="Shown first">&#9733;</small>' : '') + '</label>'; }).join("");
     }
     $("rg-cycle-panel").addEventListener("change", function (e) { if (e.target.value) { picked[e.target.value] = e.target.checked; drawSummary(); drawPanel(); render(); } });
     $("rg-cycle-panel").addEventListener("click", function (e) {
@@ -323,7 +324,8 @@ layout: default
         el.innerHTML = '<div class="rg-ld-grid">' +
             '<div><label class="tl-label" for="ld-name">List name</label><input id="ld-name" class="form-control form-control-sm" value="' + esc(one) + '"></div>' +
             '<div><label class="tl-label" for="ld-status">Status</label><select id="ld-status" class="form-select form-select-sm">' + [["planned", "Planned"], ["active", "Active"], ["done", "Done"]].map(function (s) { return '<option value="' + s[0] + '"' + (m.status == s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select></div>' +
-            '<div class="rg-ld-wide"><label class="tl-label" for="ld-desc">Description</label><input id="ld-desc" class="form-control form-control-sm" value="' + esc(m.description) + '" placeholder="Optional"></div></div>' +
+            '<div class="rg-ld-wide"><label class="tl-label" for="ld-desc">Description</label><input id="ld-desc" class="form-control form-control-sm" value="' + esc(m.description) + '" placeholder="Optional"></div>' +
+            '<div class="rg-ld-wide"><label class="rg-opt"><input type="checkbox" id="ld-default"' + (m.def ? " checked" : "") + '> <span>Show this list first when the Reading page opens</span></label></div></div>' +
             '<div class="rg-ld-actions"><button type="button" class="btn btn-sm ed-primary" data-ld="save">Save list details</button> ' +
             '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="delete"' + (n ? ' disabled title="Remove its books first"' : '') + '>Delete list</button> ' +
             '<span class="rg-ld-n">' + n + (n == 1 ? " book" : " books") + '</span></div>' +
@@ -332,7 +334,7 @@ layout: default
             (!m.blocks.length && !n ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="usual">Add the usual blocks</button>' : '') + '</span></div>';
     }
     function saveDetails() {
-        var one = singleList(), m = metaFor(one), name = $("ld-name").value.trim(), status = $("ld-status").value, desc = $("ld-desc").value.trim();
+        var one = singleList(), m = metaFor(one), name = $("ld-name").value.trim(), status = $("ld-status").value, desc = $("ld-desc").value.trim(), isDef = $("ld-default").checked;
         if (!name) { say("A list needs a name.", true); return; }
         if (name.toLowerCase() == "unassigned") { say("“Unassigned” is reserved for books with no list.", true); return; }
         if (name != one && taken(name, one)) { say("There is already a list called “" + name + "”.", true); return; }
@@ -346,10 +348,13 @@ layout: default
                 var row = rows.filter(function (r) { return r.name == one; })[0];
                 if (!row) { row = { name: one, blocks: m.blocks.join(";") }; rows.push(row); }
                 row.name = name; row.status = status; row.description = desc;
+                rows.forEach(function (r) { r.default = ""; });
+                row.default = isDef ? "1" : "";
             });
         }).then(function () {
             recs.forEach(function (r) { if (String(r.reading_list || "").trim() == one && renamed) { r.reading_list = name; } });
-            delete meta[one]; meta[name] = { name: name, status: status, description: desc, blocks: m.blocks };
+            delete meta[one]; Object.keys(meta).forEach(function (k) { if (isDef) { meta[k].def = false; } });
+            meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef };
             if (renamed) { delete picked[one]; picked[name] = true; }
             refreshAll(); say("Saved to GitHub" + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
         }).catch(fail);
