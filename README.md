@@ -113,7 +113,7 @@ Facts about the file on `main`, measured when this README was written:
 - **101 stray rows at the very end** (rows 1384 to 1484 of the data). They have no `objectid` and no title; the only non-empty cell is `date_shelved` = `12/5/2026`. Jekyll layouts filter on `objectid`, so the site ignores them, but any script that reads the CSV will see 1,484 rows. Filter on `objectid` (see the Python snippet below). Whether to delete them is a decision for the owner; nothing has been changed.
 - **CRLF line endings** (`\r\n`). A few fields legitimately contain bare `\n` inside quoted cells (multi-line text).
 - Starts with no BOM in the bytes measured (`obj...`). The editor code preserves a BOM if one is present.
-- **37 columns.** The 36th, `pages`, was added by PR #41; the 37th, `monthly_list`, holds a month list such as `January 2027`, separate from `reading_list`, so a book can be on a yearly cycle and a monthly list at once.
+- **39 columns.** The 38th, `series`, names a series (for example `World of Tiers`), and the 39th, `reading_order`, is a number (1, 2, 3 ...). The Reading page keeps an author's books together in `reading_order`, shows the number on the cover and the series under the title. The 36th, `pages`, was added by PR #41; the 37th, `monthly_list`, holds a month list such as `January 2027`, separate from `reading_list`, so a book can be on a yearly cycle and a monthly list at once.
 
 ### The columns (37)
 
@@ -209,6 +209,8 @@ The browser editor (`assets/js/shelf-data.js`, `_layouts/edit.html`) does the sa
 | `objectid` | `book_` + 5 digits, never reused; next = max + 1 | `book_01385` |
 | `title` | Sentence case, ends with a full stop (the editor and the display strip it where needed) | `The cinema alone: essays on the work of Jean-Luc Godard, 1985-2000.` |
 | `creator` | `Last, First`; multiple creators separated by `;`; roles in brackets | `Temple, Michael (ed.); Williams, James S. (ed.)` |
+| `series` | Optional series name, shown under the title on the Reading page | `World of Tiers` |
+| `reading_order` | Optional number; books of one author are ordered by it (books without one come last) | `3` |
 | `monthly_list` | A month list name from `_data/monthly-lists.csv`, or empty. Independent of `reading_list` | `January 2027` |
 | `reading_list` | A list name from `_data/reading-lists.csv`, or `Unassigned` (the default) | `Unassigned` |
 | `shelf_location` | Path from biggest to smallest, separated by ` - ` (space, hyphen, space). Any depth works | `Sikatuna - Black Boxes - Box Level 1` |

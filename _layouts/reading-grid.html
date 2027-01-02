@@ -38,7 +38,7 @@ layout: default
         <div class="rg-cycle rg-sort">
             <label class="tl-label" for="rg-sort">Sort by</label>
             <select id="rg-sort" class="form-select">
-                <option value="author">Author (A to Z)</option>
+                <option value="author">Author, then reading order</option>
                 <option value="title">Title (A to Z)</option>
                 <option value="status">Status (reading, to read, read)</option>
                 <option value="read-new">Date finished (newest first)</option>
@@ -225,7 +225,12 @@ layout: default
     function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
     function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
     function year(r) { var m = String(r.date || "").match(/-?\d{3,4}/); return m ? +m[0] : null; }
-    function byName(x, y) { return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
+    function ord(r) { var n = parseFloat(r.reading_order); return isNaN(n) ? null : n; }
+    /* same author together, then in reading order (books without an order come last), then by title */
+    function byName(x, y) {
+        var a = ord(x), b = ord(y);
+        return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || (a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a - b) || title(x.title).localeCompare(title(y.title));
+    }
     function cmp(mode) {
         function numc(f, dir) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (a - b) * dir || byName(x, y); }; }
         var rank = { reading: 0, unread: 1, read: 2 };
@@ -241,8 +246,8 @@ layout: default
         var pick = editing ? '<label class="rg-pick" title="Select to move several books at once"><input type="checkbox" data-pick="' + esc(r.objectid) + '"' + (sel[r.objectid] ? " checked" : "") + ' aria-label="Select ' + esc(t) + '"></label>' : "";
         return '<li class="rg-tile rg-' + st + (sel[r.objectid] ? " rg-picked" : "") + '">' + pick + '<a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
             '<span class="rg-cover">' + (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(t) + '" loading="lazy">' : '<span class="rg-nocover">' + esc(t) + '</span>') +
-            (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + '</span>' +
-            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a>' +
+            (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + (ord(r) != null ? '<i class="rg-ord" title="Reading order">' + esc(String(r.reading_order).trim()) + '</i>' : '') + '</span>' +
+            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span>' + (String(r.series || "").trim() ? '<span class="rg-series">' + esc(String(r.series).trim()) + '</span>' : '') + '</span><span class="sr-only">' + tag + '</span></a>' +
             (editing ? '<button type="button" class="rg-pencil" data-edit="' + esc(r.objectid) + '" aria-label="Edit ' + esc(t) + '" title="Edit status or block">&#9998;</button>' : '') + '</li>';
     }
     var show = { unread: true, reading: true, read: true };
