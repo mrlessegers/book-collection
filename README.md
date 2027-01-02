@@ -113,9 +113,9 @@ Facts about the file on `main`, measured when this README was written:
 - **101 stray rows at the very end** (rows 1384 to 1484 of the data). They have no `objectid` and no title; the only non-empty cell is `date_shelved` = `12/5/2026`. Jekyll layouts filter on `objectid`, so the site ignores them, but any script that reads the CSV will see 1,484 rows. Filter on `objectid` (see the Python snippet below). Whether to delete them is a decision for the owner; nothing has been changed.
 - **CRLF line endings** (`\r\n`). A few fields legitimately contain bare `\n` inside quoted cells (multi-line text).
 - Starts with no BOM in the bytes measured (`obj...`). The editor code preserves a BOM if one is present.
-- **36 columns.** The 36th, `pages`, was added by PR #41 (merged) and is empty in every record so far.
+- **37 columns.** The 36th, `pages`, was added by PR #41; the 37th, `monthly_list`, holds a month list such as `January 2027`, separate from `reading_list`, so a book can be on a yearly cycle and a monthly list at once.
 
-### The 36 columns
+### The columns (37)
 
 | # | Column | Meaning |
 |---|---|---|
@@ -209,6 +209,7 @@ The browser editor (`assets/js/shelf-data.js`, `_layouts/edit.html`) does the sa
 | `objectid` | `book_` + 5 digits, never reused; next = max + 1 | `book_01385` |
 | `title` | Sentence case, ends with a full stop (the editor and the display strip it where needed) | `The cinema alone: essays on the work of Jean-Luc Godard, 1985-2000.` |
 | `creator` | `Last, First`; multiple creators separated by `;`; roles in brackets | `Temple, Michael (ed.); Williams, James S. (ed.)` |
+| `monthly_list` | A month list name from `_data/monthly-lists.csv`, or empty. Independent of `reading_list` | `January 2027` |
 | `reading_list` | A list name from `_data/reading-lists.csv`, or `Unassigned` (the default) | `Unassigned` |
 | `shelf_location` | Path from biggest to smallest, separated by ` - ` (space, hyphen, space). Any depth works | `Sikatuna - Black Boxes - Box Level 1` |
 | `date_shelved` | `M/D/YYYY`, no zero padding | `12/19/2026` |
@@ -229,6 +230,7 @@ Two kinds of record (standing rule): a physical shelf record (has `shelf_locatio
 |---|---|
 | `_data/merge-decisions.csv` | Columns `group,decision,decided`. A group such as `book_00731+book_00734+book_00740` with decision `separate` means "these look alike but are different books; do not show them as possible duplicates". Writable by the admin API |
 | `_data/reading-lists.csv` | Columns `name,status,description,blocks`. Currently 7 lists: SciFutural 1 (2022) to SciFutural 4 (2025) `done`, SciFutural 5 (2026) `active`, SciFutural 6 (2027) `planned` (block "Stephen King"), Pride Month 2024 `done`. `blocks` is `;`-separated. Writable by the admin API |
+| `_data/monthly-lists.csv` | Columns `name,description`. The monthly lists (`monthly_list` values). Writable by the admin API |
 | `_data/shelves.csv` | Optional notes and capacity per location (`location,description,capacity`). A location can be a full path or any prefix ("Sikatuna", "Sikatuna - Ref Shelf"). `capacity` makes a fill bar on the Shelves page |
 | `_data/shelf-vocabulary.csv` | `field,value,meaning`: the allowed values for subcollection, disposition, condition, reading_status, reading_priority, target_year, reading_category. The editor builds its drop-downs from it |
 | `_data/subjects.csv` | `name,description,image,image_credit`: text and photo for each subject panel. Photos go in `objects/subjects/` |
@@ -252,6 +254,7 @@ Each page is a small Markdown file in `pages/` whose front matter selects a layo
 | Record `/item.html?id=book_00042` | `pages/item.md` | `item` | The record page, built in the browser from the catalogue; shows fields per `config-metadata.csv`; for the admin adds **Edit this record**, **Reading list**, **Related**, **Move to shelf** buttons (PR #40) |
 | Reading `/reading.html` | `pages/reading.md` | `reading-grid` | Public cover grid of each reading list, grouped by block; read books tinted. Admin gets **Edit lists**: create/rename/delete lists, add blocks, add books by title/ISBN or by hand, change status and block |
 | Batch edit `/batch.html` | `pages/batch.md` | `batch-grid` | **Admin only.** Spreadsheet for one shelf section at a time (any level of `shelf_location`, all books, or books not on a shelf): click and type, arrows, Shift-select, copy/paste (also from Excel or Sheets), fill down (Ctrl+D), undo, column chooser, sortable headers. Changes are staged and saved in one commit |
+| Monthly `/monthly.html` | `pages/monthly.md` | `monthly-grid` | Public cover grid of one month list at a time (month menu, status chips, sort). Admin gets **Edit lists**: new monthly list, rename/delete, add a book from the catalogue, change status, take a book off the month |
 | Reading Piles `/to-read.html` | `pages/to-read.md` | `to-read` | Piles: To read (To read + Currently reading), Read (Done + DNF), Reference; sort/filter; flags read books missing a review or rating. `#pile=read` links straight to a pile |
 | Shelves `/shelves.html` | `pages/shelves.md` | `shelves` | Shelf map and cards per location, filters; admin buttons on each card |
 | Timeline `/timeline.html` | `pages/timeline.md` | `date-timeline` | Filter by published, acquired, read, shelved dates or target year |
