@@ -2001,3 +2001,17 @@ html.is-admin .rg-login-link { display: none; }
 .pg-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .pg-table th, .pg-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rule, #ddd); text-align: left; vertical-align: top; }
 .pg-table .pg-pick { width: 5rem; }
+
+/* Shelves: batch selection */
+.sh-pick { position: absolute; top: 0.45rem; left: 0.45rem; z-index: 3; display: flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; margin: 0; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer; }
+.sh-pick input { width: 1.05rem; height: 1.05rem; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.sh-picked { outline: 3px solid var(--accent); outline-offset: -1px; }
+.sh-selall { margin-left: 0.5rem; padding: 0.1rem 0.55rem; font-size: 0.75rem; font-weight: 400; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 6px; cursor: pointer; vertical-align: middle; }
+.sh-selall:hover { border-color: var(--accent); color: var(--accent-deep); }
+.sh-bulk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; background: var(--card); border-top: 1px solid var(--rule-strong); padding: 0.6rem 1.5rem; box-shadow: 0 -4px 14px rgba(33, 29, 24, 0.15); }
+.sh-bulk[hidden] { display: none; }
+.sh-bulk .tl-label { margin: 0; }
+.sh-bulk select { width: auto; max-width: 16rem; }
+.sh-bulk-sep { align-self: stretch; border-left: 1px solid var(--rule-strong); }
+.sh-bulk-msg { font-size: 0.85rem; color: var(--ink-soft); }
+.sh-bulk-msg.sh-bad { color: #9b2c2c; }

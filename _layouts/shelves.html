@@ -46,6 +46,19 @@ layout: default
         </section>
     </div>
 </div>
+<div id="sh-bulk" class="sh-bulk" data-admin-only hidden>
+    <strong id="sh-bulk-n"></strong>
+    <label class="tl-label" for="sh-bulk-list">Reading list</label><select id="sh-bulk-list" class="form-select form-select-sm"></select>
+    <label class="tl-label" for="sh-bulk-block">Block</label><select id="sh-bulk-block" class="form-select form-select-sm"></select>
+    <label class="tl-label" for="sh-bulk-status">Status</label><select id="sh-bulk-status" class="form-select form-select-sm"></select>
+    <button type="button" id="sh-bulk-put" class="btn btn-sm ed-primary">Put on list</button>
+    <button type="button" id="sh-bulk-off" class="btn btn-outline-secondary btn-sm">Take off reading list</button>
+    <span class="sh-bulk-sep" aria-hidden="true"></span>
+    <label class="tl-label" for="sh-bulk-month">Monthly list</label><select id="sh-bulk-month" class="form-select form-select-sm"></select>
+    <button type="button" id="sh-bulk-addm" class="btn btn-outline-secondary btn-sm">Add to month</button>
+    <button type="button" id="sh-bulk-clear" class="btn btn-outline-secondary btn-sm">Clear selection</button>
+    <span id="sh-bulk-msg" class="sh-bulk-msg" role="status" aria-live="polite"></span>
+</div>
 <script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/shelf-admin.js' | relative_url }}"></script>
 <script>
@@ -56,6 +69,7 @@ layout: default
     var CARE = ["brittle pages", "pee damage", "bite marks (rodent)"];
     var notes = {};
     var LISTS = {{ site.data["reading-lists"] | jsonify }} || [];
+    var MONTHS = {{ site.data["monthly-lists"] | jsonify }} || [];
     var DECIDED = {{ site.data["merge-decisions"] | jsonify }} || [];
     var EDIT_URL = {{ '/edit.html' | relative_url | jsonify }};
     ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
@@ -231,12 +245,13 @@ layout: default
         author: [function(a, b){ return cmpText(a.creator || "￿", b.creator || "￿") || cmpText(a.title, b.title); }, null]
     };
 
+    var sel = {}, lastShown = [], lastSort = null;
     function card(it) {
         var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
         var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
             it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
         var rl = onList(it) ? '<span class="sh-rl-badge" data-admin-only>' + esc(it.rlist) + (it.rblock ? ' &middot; ' + esc(it.rblock) : '') + '</span>' : '';
-        return '<li class="tl-card tr-card sh-has-rl"><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button><button type="button" class="sh-rl-btn" data-mv="' + esc(it.id) + '" aria-label="Move ' + esc(it.title) + ' to a shelf" title="Move to a shelf">' + (it.shelf ? 'Move to shelf' : '+ Shelf') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+        return '<li class="tl-card tr-card sh-has-rl' + (sel[it.id] ? ' sh-picked' : '') + '"><label class="sh-pick" data-admin-only title="Select for a batch action"><input type="checkbox" data-pick="' + esc(it.id) + '"' + (sel[it.id] ? ' checked' : '') + ' aria-label="Select ' + esc(it.title) + '"></label><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button><button type="button" class="sh-rl-btn" data-mv="' + esc(it.id) + '" aria-label="Move ' + esc(it.title) + ' to a shelf" title="Move to a shelf">' + (it.shelf ? 'Move to shelf' : '+ Shelf') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
             '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
             '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
             (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +
@@ -247,13 +262,14 @@ layout: default
     function render() {
         var sort = SORTS[state.sort];
         var shown = items.filter(matches).sort(sort[0]);
+        lastShown = shown; lastSort = sort;
         var html = "", last = null;
         shown.forEach(function(it) {
             if (sort[1]) {
                 var h = sort[1](it);
                 if (h != last) {
                     var n = shown.filter(function(x){ return sort[1](x) == h; }).length;
-                    html += '<li class="tr-heading"><h2>' + esc(h) + ' <span class="tl-year-count">' + n + '</span></h2></li>';
+                    html += '<li class="tr-heading"><h2>' + esc(h) + ' <span class="tl-year-count">' + n + '</span> <button type="button" class="sh-selall" data-admin-only data-selgroup="' + esc(h) + '">Select all</button></h2></li>';
                     last = h;
                 }
             }
@@ -278,6 +294,7 @@ layout: default
             });
         });
         /* highlight the selected locations on the map */
+        drawBulk();
         document.querySelectorAll("#sh-map [data-loc]").forEach(function(b){ b.classList.toggle("is-selected", state.sel.location.indexOf(b.dataset.loc) != -1); });
         /* remember the view, e.g. #location=Sikatuna%20-%20Ref%20Shelf%20-%20Level%201 */
         var parts = [];
@@ -300,6 +317,85 @@ layout: default
     document.getElementById("sh-search").addEventListener("input", function(e){ state.q = e.target.value.trim(); render(); });
     document.getElementById("sh-reset").addEventListener("click", function(){ clearAll(); state.q = ""; document.getElementById("sh-search").value = ""; render(); });
     if (window.matchMedia("(max-width: 991.98px)").matches) { document.querySelector(".tl-filters").removeAttribute("open"); }
+
+    /* ---------- admin: select several volumes and put them on a reading list or monthly list in one save ---------- */
+    var B_BLOCKS = ["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"], B_STATUS = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    function $b(id) { return document.getElementById(id); }
+    function picks() { return Object.keys(sel).filter(function(k){ return sel[k]; }); }
+    function bmsg(m, bad) { var e = $b("sh-bulk-msg"); e.textContent = m || ""; e.className = "sh-bulk-msg" + (bad ? " sh-bad" : ""); }
+    function today() { var d = new Date(); return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear(); }
+    function listBlocks(name) {
+        var m = LISTS.filter(function(l){ return l.name == name; })[0], b = (m ? String(m.blocks || "").split(";").map(function(x){ return x.trim(); }).filter(Boolean) : []).concat(B_BLOCKS);
+        return b.filter(function(x, i, a){ return a.indexOf(x) == i; });
+    }
+    function fillBulkBlocks() {
+        var cur = $b("sh-bulk-block").value;
+        $b("sh-bulk-block").innerHTML = '<option value="">No block</option>' + listBlocks($b("sh-bulk-list").value).map(function(b){ return '<option>' + esc(b) + '</option>'; }).join("");
+        $b("sh-bulk-block").value = cur;
+        var on = !!$b("sh-bulk-list").value; $b("sh-bulk-block").disabled = !on; $b("sh-bulk-status").disabled = !on; $b("sh-bulk-put").disabled = !on;
+    }
+    var bulkBuilt = false;
+    function drawBulk() {
+        var ids = picks(), bar = $b("sh-bulk");
+        bar.hidden = !ids.length;
+        if (!ids.length) { return; }
+        $b("sh-bulk-n").textContent = ids.length + (ids.length == 1 ? " volume selected" : " volumes selected");
+        if (!bulkBuilt) {
+            bulkBuilt = true;
+            $b("sh-bulk-list").innerHTML = '<option value="">Choose a reading list…</option>' + LISTS.filter(function(l){ return l.name; }).map(function(l){ return '<option value="' + esc(l.name) + '">' + esc(l.name) + '</option>'; }).join("");
+            $b("sh-bulk-status").innerHTML = '<option value="">Keep its status</option>' + B_STATUS.map(function(x){ return '<option>' + esc(x) + '</option>'; }).join("");
+            $b("sh-bulk-month").innerHTML = '<option value="">Choose a month…</option>' + MONTHS.filter(function(m){ return m.name; }).map(function(m){ return '<option>' + esc(m.name) + '</option>'; }).join("");
+            fillBulkBlocks();
+        }
+        $b("sh-bulk-addm").disabled = !$b("sh-bulk-month").value;
+    }
+    function bulkBusy(on) { Array.prototype.forEach.call($b("sh-bulk").querySelectorAll("button,select"), function(b){ b.disabled = on; }); if (!on) { fillBulkBlocks(); $b("sh-bulk-addm").disabled = !$b("sh-bulk-month").value; } }
+    function bulkSave(label, patchFn, needMonthly) {
+        var ids = picks(); if (!ids.length) { return; }
+        bulkBusy(true); bmsg("Saving " + ids.length + " volume" + (ids.length == 1 ? "" : "s") + "…");
+        ShelfData.updateCatalogue(label + ": " + ids.length + " volume" + (ids.length == 1 ? "" : "s"), function(objs, header) {
+            if (needMonthly && header.indexOf("monthly_list") == -1) { throw new Error("The catalogue has no monthly_list column yet."); }
+            var o = {}; objs.forEach(function(x){ o[x.objectid] = x; });
+            ids.forEach(function(id) { if (!o[id]) { throw new Error("A selected record is no longer in the catalogue. Reload the page."); } patchFn(o[id], true); });
+        }).then(function() {
+            ids.forEach(function(id) { patchFn(byIdItems[id], false); });
+            items.forEach(function(it){ it.f.status = [it.status || "No reading status"]; });
+            var n = ids.length; sel = {}; bulkBusy(false); render(); bmsg(n + " volume" + (n == 1 ? "" : "s") + " saved. The public page updates after Vercel redeploys.");
+        }).catch(function(e) { bulkBusy(false); bmsg(e && e.message ? e.message : "That didn't save.", true); });
+    }
+    var byIdItems = {}; items.forEach(function(it){ byIdItems[it.id] = it; });
+    $b("sh-bulk-list").addEventListener("change", function() { $b("sh-bulk-block").value = ""; fillBulkBlocks(); });
+    $b("sh-bulk-month").addEventListener("change", function() { $b("sh-bulk-addm").disabled = !$b("sh-bulk-month").value; });
+    $b("sh-bulk-put").addEventListener("click", function() {
+        var list = $b("sh-bulk-list").value, block = $b("sh-bulk-block").value, st = $b("sh-bulk-status").value; if (!list) { return; }
+        bulkSave("Put on " + list + " (shelves)", function(o, isRow) {
+            if (isRow) {
+                o.reading_list = list; o.reading_category = block; o.reading_status = st || o.reading_status || "To read";
+                if (o.reading_status == "Done" && !o.date_read) { o.date_read = today(); }
+                if (o.reading_status == "Currently reading" && !o.date_started) { o.date_started = today(); }
+            } else { o.rlist = list; o.rblock = block; o.status = st || o.status || "To read"; }
+        });
+    });
+    $b("sh-bulk-off").addEventListener("click", function() {
+        bulkSave("Take off reading list (shelves)", function(o, isRow) {
+            if (isRow) { o.reading_list = "Unassigned"; o.reading_category = ""; } else { o.rlist = "Unassigned"; o.rblock = ""; }
+        });
+    });
+    $b("sh-bulk-addm").addEventListener("click", function() {
+        var m = $b("sh-bulk-month").value; if (!m) { return; }
+        bulkSave("Add to monthly list " + m + " (shelves)", function(o, isRow) { if (isRow) { o.monthly_list = m; } else { o.month = m; } }, true);
+    });
+    $b("sh-bulk-clear").addEventListener("click", function() { sel = {}; bmsg(""); render(); });
+    document.getElementById("sh-grid").addEventListener("change", function(e) {
+        var id = e.target.getAttribute && e.target.getAttribute("data-pick"); if (!id) { return; }
+        sel[id] = e.target.checked; var li = e.target.closest("li"); if (li) { li.classList.toggle("sh-picked", e.target.checked); } drawBulk();
+    });
+    document.getElementById("sh-grid").addEventListener("click", function(e) {
+        var b = e.target.closest ? e.target.closest("button[data-selgroup]") : null; if (!b) { return; }
+        var g = b.getAttribute("data-selgroup"), grp = lastSort[1], mine = lastShown.filter(function(it){ return grp ? grp(it) == g : true; });
+        var all = mine.every(function(it){ return sel[it.id]; });
+        mine.forEach(function(it){ sel[it.id] = !all; }); render();
+    });
 
     /* ---------- admin buttons on each card (shared with the record page) ---------- */
     ShelfAdmin.init({
