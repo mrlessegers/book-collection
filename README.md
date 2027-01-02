@@ -114,6 +114,7 @@ Facts about the file on `main`, measured when this README was written:
 - **CRLF line endings** (`\r\n`). A few fields legitimately contain bare `\n` inside quoted cells (multi-line text).
 - Starts with no BOM in the bytes measured (`obj...`). The editor code preserves a BOM if one is present.
 - **39 columns.** The 38th, `series`, names a series (for example `World of Tiers`), and the 39th, `reading_order`, is a number (1, 2, 3 ...). The Reading page keeps an author's books together in `reading_order`, shows the number on the cover and the series under the title. The 36th, `pages`, was added by PR #41; the 37th, `monthly_list`, holds a month list such as `January 2027`, separate from `reading_list`, so a book can be on a yearly cycle and a monthly list at once.
+- **Sub-groups.** A book with a `series` value sits under a sub-heading of that name inside its block. On the Reading page, in Edit lists, tick books in reading order, type a name in the bar at the bottom and press **Make sub-group**: it sets `series` and numbers them 1, 2, 3 in the order you ticked. **Number in order** only renumbers; **Out of sub-group** clears both.
 
 ### The columns (37)
 
