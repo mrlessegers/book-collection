@@ -2031,5 +2031,11 @@ html.is-admin .rg-login-link { display: none; }
 .rg-ord { position: absolute; left: 0.35rem; bottom: 0.35rem; z-index: 2; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 0.7rem; font-weight: 600; line-height: 1; color: var(--paper); background: var(--ink); border-radius: 999px; box-shadow: 0 1px 3px rgba(33, 29, 24, 0.4); }
 .rg-series { display: block; margin-top: 0.1rem; font-size: 0.68rem; font-style: italic; color: var(--accent-deep); }
 
-.rg-sub { margin: 1.25rem 0 0.6rem; padding-top: 0.5rem; border-top: 1px dashed var(--rule-strong); font-size: 0.95rem; font-weight: 600; color: var(--accent-deep); }
+.rg-subgroup { margin: 1.25rem 0 0.5rem 0.4rem; padding: 0.15rem 0 0.6rem 1rem; border-left: 3px solid var(--accent); background: linear-gradient(90deg, var(--accent-wash), transparent 40%); }
+.rg-sub { margin: 0.3rem 0 0.7rem; font-size: 1rem; font-weight: 600; color: var(--accent-deep); }
 .rg-sub small { font-weight: 400; color: #6b6b6b; margin-left: 0.4rem; }
+.rg-note { font-size: 0.85rem; font-weight: 400; font-style: italic; color: var(--ink-soft); margin-left: 0.5rem; }
+.rg-note::before { content: "\2014\00a0"; }
+.rg-noteb { font-size: 0.7rem; padding: 0.05rem 0.45rem; margin-left: 0.4rem; border: 1px dashed var(--rule-strong); border-radius: 999px; background: transparent; color: var(--ink-soft); cursor: pointer; font-weight: 400; }
+.rg-noteedit { display: inline-flex; gap: 0.4rem; align-items: center; margin-left: 0.5rem; font-weight: 400; }
+.rg-noteedit input { min-width: 22rem; }

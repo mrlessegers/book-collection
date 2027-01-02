@@ -176,7 +176,8 @@ layout: default
     recs.forEach(function (r) { by[r.objectid] = r; });
     /* lists: name, status, description and the ordered blocks (sub-categories) of each list */
     var meta = {};
-    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean), def: /^(1|true|yes|y)$/i.test(String(l.default || "").trim()), show: String(l.default_show || "").split(";").map(function (x) { return x.trim(); }).filter(Boolean), group: String(l.default_group || "").trim() }; } });
+    function parseNotes(s) { try { var o = JSON.parse(String(s || "") || "{}"); return o && typeof o == "object" ? o : {}; } catch (e) { return {}; } }
+    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean), def: /^(1|true|yes|y)$/i.test(String(l.default || "").trim()), show: String(l.default_show || "").split(";").map(function (x) { return x.trim(); }).filter(Boolean), group: String(l.default_group || "").trim(), notes: parseNotes(l.notes) }; } });
     function defaultList() { var k = Object.keys(meta).filter(function (n) { return meta[n].def; })[0]; return k || DEFAULT_CYCLE; }
     function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
     function state(r) {
@@ -269,6 +270,12 @@ layout: default
         $("rg-now-n").textContent = now.length;
         $("rg-now-grid").innerHTML = now.map(tile).join("");
     }
+    /* a short note after a block or sub-group name; edited in place when one list is open */
+    function noteText(key) { var t = ""; pickedNames().forEach(function (n) { var m = meta[n]; if (!t && m && m.notes && m.notes[key]) { t = m.notes[key]; } }); return t; }
+    function noteHtml(key) {
+        var t = noteText(key), one = singleList();
+        return (t ? ' <span class="rg-note">' + esc(t) + '</span>' : '') + (editing && one ? ' <button type="button" class="rg-noteb" data-note="' + esc(key) + '">' + (t ? "✎ note" : "+ note") + '</button>' : '');
+    }
     function render() {
         var on = pickedNames(), multi = on.length > 1, one = singleList(), edit1 = editing && !!one, mode = edit1 ? "block" : $("rg-group").value, seenK = {};
         var list = recs.filter(function (r) {
@@ -300,14 +307,14 @@ layout: default
             var loose = [], groups = {}, names = [];
             items.forEach(function (r) { var s = String(r.series || "").trim(); if (!s) { loose.push(r); } else { if (!groups[s]) { groups[s] = []; names.push(s); } groups[s].push(r); } });
             var html = loose.length || add || !names.length ? '<ul class="rg-grid list-unstyled">' + loose.map(function (r) { return tile(r); }).join("") + add + '</ul>' : "";
-            names.sort().forEach(function (s) { html += '<h4 class="rg-sub">' + esc(s) + ' <small>' + groups[s].length + (groups[s].length == 1 ? " book" : " books") + '</small></h4><ul class="rg-grid list-unstyled">' + groups[s].map(function (r) { return tile(r, true); }).join("") + '</ul>'; });
+            names.sort().forEach(function (s) { html += '<div class="rg-subgroup"><h4 class="rg-sub">' + esc(s) + noteHtml(s) + ' <small>' + groups[s].length + (groups[s].length == 1 ? " book" : " books") + '</small></h4><ul class="rg-grid list-unstyled">' + groups[s].map(function (r) { return tile(r, true); }).join("") + '</ul></div>'; });
             return html;
         }
         function sec(b, full) {
             var d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
             if (!items.length && !edit1) { return ""; }
             var add = edit1 && b != "Other" ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" data-block="' + esc(b) + '"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
-            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3>' + gridHtml(items, add) + '</section>';
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + noteHtml(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3>' + gridHtml(items, add) + '</section>';
         }
         function stackHtml() {
             return on.map(function (n) {
@@ -392,7 +399,7 @@ layout: default
         }).then(function () {
             recs.forEach(function (r) { if (String(r.reading_list || "").trim() == one && renamed) { r.reading_list = name; } });
             delete meta[one]; Object.keys(meta).forEach(function (k) { if (isDef) { meta[k].def = false; meta[k].show = []; meta[k].group = ""; } });
-            meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef, show: isDef ? shows : [], group: isDef ? grp : "" };
+            meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef, show: isDef ? shows : [], group: isDef ? grp : "", notes: m.notes || {} };
             if (renamed) { delete picked[one]; picked[name] = true; }
             refreshAll(); say("Saved to GitHub" + (isDef ? "; this list opens first" + (shows.length ? " showing only " + shows.join(", ").replace("unread", "to read") : "") + " the next time the page loads" : "") + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
         }).catch(fail);
@@ -693,6 +700,30 @@ layout: default
         var c = e.target.closest ? e.target.closest("input[data-pick]") : null; if (!c) { return; }
         sel[c.getAttribute("data-pick")] = c.checked; if (c.checked) { selOrd[c.getAttribute("data-pick")] = ++selN; } var li = c.closest("li"); if (li) { li.classList.toggle("rg-picked", c.checked); } drawBulk();
     }
+    function saveNote(key, text) {
+        var one = singleList(); if (!one) { return; }
+        say("Saving note…");
+        ShelfData.updateLists("Note on " + key + " (" + one + ")", function (rows) {
+            var row = rows.filter(function (r) { return r.name == one; })[0];
+            if (!row) { row = { name: one, blocks: metaFor(one).blocks.join(";") }; rows.push(row); }
+            var n = parseNotes(row.notes); if (text) { n[key] = text; } else { delete n[key]; }
+            row.notes = Object.keys(n).length ? JSON.stringify(n) : "";
+        }).then(function () {
+            var m = metaFor(one); m.notes = m.notes || {}; if (text) { m.notes[key] = text; } else { delete m.notes[key]; }
+            render(); say("Note saved to GitHub.");
+        }).catch(fail);
+    }
+    $("rg-blocks").addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("button[data-note]") : null; if (!b) { return; }
+        var key = b.getAttribute("data-note"), box = document.createElement("span"); box.className = "rg-noteedit";
+        box.innerHTML = '<input class="form-control form-control-sm" maxlength="300" placeholder="A note on this selection" aria-label="Note for ' + esc(key) + '"> <button type="button" class="btn btn-sm ed-primary">Save</button> <button type="button" class="btn btn-outline-secondary btn-sm">Cancel</button>';
+        var inp = box.querySelector("input"); inp.value = noteText(key);
+        var old = b.parentNode.querySelector(".rg-note"); if (old) { old.style.display = "none"; }
+        b.parentNode.replaceChild(box, b); inp.focus();
+        box.querySelector(".ed-primary").addEventListener("click", function () { saveNote(key, inp.value.trim()); });
+        box.querySelectorAll("button")[1].addEventListener("click", function () { render(); });
+        inp.addEventListener("keydown", function (ev) { if (ev.key == "Enter") { ev.preventDefault(); saveNote(key, inp.value.trim()); } else if (ev.key == "Escape") { render(); } });
+    });
     $("rg-blocks").addEventListener("change", onPick); $("rg-now-grid").addEventListener("change", onPick);
     $("rg-blocks").addEventListener("click", function (e) {
         var b = e.target.closest ? e.target.closest("button[data-selall]") : null; if (!b) { return; }
