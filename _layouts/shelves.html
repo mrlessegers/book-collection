@@ -246,12 +246,20 @@ layout: default
     };
 
     var sel = {}, lastShown = [], lastSort = null;
+    /* a shelf copy is often not on a list itself: its linked list entry is. Find that entry so the card can say so. */
+    var itemById = {}; items.forEach(function(x){ itemById[x.id] = x; });
+    function viaOf(it) {
+        if (onList(it)) { return null; }
+        for (var i = 0; i < it.relIds.length; i++) { var o = itemById[it.relIds[i]]; if (o && onList(o)) { return o; } }
+        return null;
+    }
     function card(it) {
         var meta = [names(it.creator), it.date].filter(function(v){ return v; }).map(esc).join(" &middot; ");
         var badges = (it.disposition ? '<span class="status status-' + slug(it.disposition) + '">' + esc(it.disposition) + '</span>' : '') +
             it.conditions.map(function(c){ return '<span class="status status-' + slug(c) + '">' + esc(c) + '</span>'; }).join("");
-        var rl = onList(it) ? '<span class="sh-rl-badge" data-admin-only>' + esc(it.rlist) + (it.rblock ? ' &middot; ' + esc(it.rblock) : '') + '</span>' : '';
-        return '<li class="tl-card tr-card sh-has-rl' + (sel[it.id] ? ' sh-picked' : '') + '"><label class="sh-pick" data-admin-only title="Select for a batch action"><input type="checkbox" data-pick="' + esc(it.id) + '"' + (sel[it.id] ? ' checked' : '') + ' aria-label="Select ' + esc(it.title) + '"></label><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn' + (onList(it) ? ' sh-on' : '') + '" data-rl="' + esc(it.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="Choose a reading list">' + (onList(it) ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button><button type="button" class="sh-rl-btn" data-mv="' + esc(it.id) + '" aria-label="Move ' + esc(it.title) + ' to a shelf" title="Move to a shelf">' + (it.shelf ? 'Move to shelf' : '+ Shelf') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
+        var via = viaOf(it), tgt = via || it, listed = !!via || onList(it);
+        var rl = listed ? '<span class="sh-rl-badge' + (via ? ' sh-rl-via' : '') + '" data-admin-only' + (via ? ' title="This copy is linked to a reading-list entry"' : '') + '>' + esc(tgt.rlist) + (tgt.rblock ? ' &middot; ' + esc(tgt.rblock) : '') + (via ? ' &middot; ' + esc(tgt.status || 'To read') : '') + '</span>' : '';
+        return '<li class="tl-card tr-card sh-has-rl' + (sel[it.id] ? ' sh-picked' : '') + '"><label class="sh-pick" data-admin-only title="Select for a batch action"><input type="checkbox" data-pick="' + esc(it.id) + '"' + (sel[it.id] ? ' checked' : '') + ' aria-label="Select ' + esc(it.title) + '"></label><span class="sh-bar" data-admin-only><button type="button" class="sh-rl-btn' + (listed ? ' sh-on' : '') + '" data-rl="' + esc(tgt.id) + '" aria-label="Choose a reading list for ' + esc(it.title) + '" title="' + (via ? 'Edit the linked reading-list entry' : 'Choose a reading list') + '">' + (listed ? 'Reading list' : '+ Reading list') + '</button><button type="button" class="sh-rl-btn" data-rel="' + esc(it.id) + '" aria-label="Related materials for ' + esc(it.title) + '" title="Choose related materials">' + (it.relIds.length ? 'Related (' + it.relIds.length + ')' : '+ Related') + '</button><button type="button" class="sh-rl-btn" data-mv="' + esc(it.id) + '" aria-label="Move ' + esc(it.title) + ' to a shelf" title="Move to a shelf">' + (it.shelf ? 'Move to shelf' : '+ Shelf') + '</button></span><a href="{{ '/item.html' | relative_url }}?id=' + encodeURIComponent(it.id) + '">' +
             '<span class="cover">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : '') + '</span>' +
             '<span class="tl-card-body"><span class="tl-card-title">' + esc(it.title.replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, "")) + '</span>' +
             (meta ? '<span class="tl-card-meta">' + meta + '</span>' : '') +

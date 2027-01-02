@@ -2024,3 +2024,5 @@ html.is-admin .rg-login-link { display: none; }
 .sh-bar .sh-rl-btn.sh-on:hover, .sh-bar .sh-rl-btn.sh-on:focus-visible { background: var(--accent-deep); color: #fff; }
 .sh-pick { background: rgba(255, 252, 245, 0.9); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border: 1px solid rgba(33, 29, 24, 0.22); border-radius: 8px; box-shadow: 0 1px 4px rgba(33, 29, 24, 0.28); }
 .sh-rl-badge { display: block; width: fit-content; max-width: 100%; margin-top: 0.4rem; padding: 0.2rem 0.6rem; font-size: 0.72rem; line-height: 1.3; font-weight: 500; color: var(--accent-deep); background: rgba(138, 45, 34, 0.08); border: 1px solid rgba(138, 45, 34, 0.35); border-radius: 6px; }
+
+.sh-rl-via { border-style: dashed; }
