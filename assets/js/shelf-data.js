@@ -4,7 +4,7 @@
 (function () {
     "use strict";
     var cfg = { api: "/api/github", csv: "_data/adrians-shelf-metadata.csv", lists: "_data/reading-lists.csv", monthly: "_data/monthly-lists.csv" };
-    var LIST_HEADER = ["name", "status", "description", "blocks"], MONTHLY_HEADER = ["name", "description"];
+    var LIST_HEADER = ["name", "status", "description", "blocks", "default", "default_show", "default_group"], MONTHLY_HEADER = ["name", "description"];
 
     function parseCSV(text) {
         var rows = [], row = [], f = "", q = false, i = 0, c;
