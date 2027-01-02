@@ -1,0 +1,360 @@
+---
+# Batch edit: a spreadsheet for one shelf section at a time (admin only, see _data/admin.yml).
+#   - Pick a section (any level of shelf_location, or all books, or books not on a shelf).
+#   - Click a cell and type, or press Enter / F2 / double-click to edit. Arrows move, Shift extends the selection,
+#     Tab / Enter move on, Delete clears, Ctrl+C / Ctrl+V copy and paste (also from Excel or Sheets), Ctrl+D fills down,
+#     Ctrl+Z undoes, Ctrl+S saves.
+#   - Nothing is saved until "Save changes": one commit through /api/github (assets/js/shelf-data.js).
+layout: default
+---
+<style>
+.bt-wrap { position: relative; }
+.bt-bar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; margin: 1rem 0 .5rem; }
+.bt-bar .tl-label { display: block; }
+.bt-bar select, .bt-bar input[type=search] { min-width: 14rem; }
+.bt-scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--bs-border-color, #ccc); border-radius: .25rem; background: var(--bs-body-bg, #fff); }
+table.bt { border-collapse: separate; border-spacing: 0; font-size: .85rem; min-width: 100%; }
+.bt th, .bt td { border-right: 1px solid var(--bs-border-color, #ddd); border-bottom: 1px solid var(--bs-border-color, #ddd); padding: .2rem .45rem; white-space: nowrap; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; height: 1.9rem; box-sizing: border-box; }
+.bt thead th { position: sticky; top: 0; z-index: 3; background: var(--bs-tertiary-bg, #f1f1f1); cursor: pointer; user-select: none; text-align: left; }
+.bt td.bt-n, .bt th.bt-n { position: sticky; left: 0; z-index: 2; background: var(--bs-tertiary-bg, #f1f1f1); color: #777; min-width: 5.5rem; cursor: default; }
+.bt thead th.bt-n { z-index: 4; }
+.bt td { cursor: cell; }
+.bt td.bt-ro { color: #777; }
+.bt td.bt-sel { background: rgba(13, 110, 253, .14); }
+.bt td.bt-cur { outline: 2px solid #0d6efd; outline-offset: -2px; }
+.bt td.bt-dirty { background: #fff3cd; }
+.bt td.bt-dirty.bt-sel { background: #e7d99a; }
+.bt td.bt-bad { background: #f8d7da; }
+.bt td.bt-ed { padding: 0; }
+.bt td.bt-ed input { width: 100%; height: 100%; border: 0; padding: .2rem .45rem; font: inherit; background: #fff; color: #000; outline: 2px solid #0d6efd; outline-offset: -2px; }
+.bt-msg { min-height: 1.4rem; }
+.bt-cols { position: relative; }
+.bt-cols > div { position: absolute; z-index: 10; background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #ccc); padding: .5rem .75rem; min-width: 14rem; max-height: 22rem; overflow: auto; }
+.bt-cols label { display: block; font-size: .85rem; }
+</style>
+<div class="container-fluid py-4 bt-wrap">
+    {{ content }}
+
+    <div class="bt-bar">
+        <div><label class="tl-label" for="bt-sec">Shelf section</label><select id="bt-sec" class="form-select form-select-sm"></select></div>
+        <div><label class="tl-label" for="bt-q">Filter these rows</label><input type="search" id="bt-q" class="form-control form-control-sm" placeholder="Title, author, ID&hellip;"></div>
+        <details class="bt-cols" id="bt-colbox"><summary class="btn btn-outline-secondary btn-sm">Columns</summary><div id="bt-collist"></div></details>
+        <button type="button" id="bt-undo" class="btn btn-outline-secondary btn-sm" disabled>Undo</button>
+        <button type="button" id="bt-discard" class="btn btn-outline-secondary btn-sm" disabled>Discard all</button>
+        <button type="button" id="bt-save" class="btn btn-sm ed-primary" disabled>Save changes</button>
+    </div>
+    <p id="bt-count" class="ed-hint mb-1"></p>
+    <p id="bt-msg" class="bt-msg ed-status" role="status" aria-live="polite"></p>
+    <div class="bt-scroll" id="bt-scroll" tabindex="0" aria-label="Spreadsheet of books"><table class="bt" id="bt"></table></div>
+    <p class="ed-hint mt-2">Click a cell and type to replace it; Enter, F2 or double-click to edit what is there. Arrow keys move (hold Shift to select a block), Tab and Enter move on, Delete clears, Ctrl+C / Ctrl+V copy and paste (also from a spreadsheet), Ctrl+D fills down, Ctrl+Z undoes, Ctrl+S saves. Yellow cells are not saved yet. Changing a shelf location also sets the date shelved to today unless you edit that cell too.</p>
+    <datalist id="bt-dl"></datalist>
+</div>
+
+<script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
+<script>
+(function () {
+    "use strict";
+    var ALL = {{ site.data[site.metadata] | jsonify }};
+    var LISTS = {{ site.data["reading-lists"] | jsonify }}, MONTHLY = {{ site.data["monthly-lists"] | jsonify }}, VOCAB = {{ site.data["shelf-vocabulary"] | jsonify }};
+    ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
+    var SEP = " - ", STATUSES = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function natural(a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" }); }
+    function todayUS() { var d = new Date(); return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear(); }
+    function isoToday() { var d = new Date(), z = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+
+    var recs = ALL.filter(function (r) { return r.objectid && String(r.objectid).trim(); }), byId = {};
+    recs.forEach(function (r) { byId[r.objectid] = r; });
+    var HEADER = ALL.length ? Object.keys(ALL[0]) : [];
+
+    /* vocabulary per field (skip the "(...)" placeholder rows, like the record editor) */
+    var vocab = {};
+    (VOCAB || []).forEach(function (v) { if (v.field && v.value && !/^\(/.test(v.value)) { (vocab[v.field] = vocab[v.field] || []).push(v.value); } });
+    function distinct(key) { var s = {}; recs.forEach(function (r) { var v = String(r[key] || "").trim(); if (v) { s[v] = 1; } }); return Object.keys(s).sort(natural); }
+    var sugg = {
+        disposition: vocab.disposition || distinct("disposition"), condition: vocab.condition || distinct("condition"),
+        reading_status: STATUSES, reading_priority: vocab.reading_priority || distinct("reading_priority"),
+        reading_category: (vocab.reading_category || []).concat(["Goosebumps", "SF Masterworks", "Regular Block", "Theory", "General Literature"]).filter(function (x, i, a) { return a.indexOf(x) == i; }),
+        reading_list: ["Unassigned"].concat((LISTS || []).map(function (l) { return l.name; }), distinct("reading_list")).filter(function (x, i, a) { return x && a.indexOf(x) == i; }),
+        monthly_list: (MONTHLY || []).map(function (l) { return l.name; }).concat(distinct("monthly_list")).filter(function (x, i, a) { return x && a.indexOf(x) == i; }),
+        shelf_location: distinct("shelf_location"), subject: distinct("subject"), publisher: distinct("publisher")
+    };
+    /* columns: k key, l label, w width in rem, t rule */
+    var COLS = [
+        { k: "objectid", l: "ID", w: 5.5, ro: true }, { k: "title", l: "Title", w: 22 }, { k: "creator", l: "Author", w: 14 }, { k: "publisher", l: "Publisher", w: 12 },
+        { k: "date", l: "Published", w: 6 }, { k: "isbn", l: "ISBN", w: 9 }, { k: "pages", l: "Pages", w: 5, t: "int" }, { k: "subject", l: "Subject", w: 11 },
+        { k: "shelf_location", l: "Shelf location", w: 20 }, { k: "date_shelved", l: "Date shelved", w: 8, t: "date" },
+        { k: "disposition", l: "Disposition", w: 9 }, { k: "condition", l: "Condition", w: 8 }, { k: "copies", l: "Copies", w: 10 },
+        { k: "reading_status", l: "Status", w: 10, t: "status" }, { k: "reading_priority", l: "Priority", w: 7 }, { k: "target_year", l: "Target year", w: 6 },
+        { k: "reading_list", l: "Reading list", w: 13 }, { k: "reading_category", l: "Block", w: 10 }, { k: "monthly_list", l: "Monthly list", w: 11 },
+        { k: "date_started", l: "Started", w: 8, t: "date" }, { k: "date_read", l: "Finished", w: 8, t: "date" }, { k: "rating", l: "Rating", w: 5, t: "rating" },
+        { k: "review", l: "Review", w: 14 }, { k: "notes", l: "Notes", w: 18 }, { k: "mode_acquisition", l: "How acquired", w: 9 }, { k: "date_acquisition", l: "Acquired", w: 7 }, { k: "previous_owner", l: "Previous owner", w: 10 }
+    ].filter(function (c) { return HEADER.indexOf(c.k) != -1; });
+    var DEFAULT_ON = ["objectid", "title", "creator", "publisher", "date", "shelf_location", "disposition", "condition", "reading_status", "reading_list", "date_read", "rating", "notes"];
+    var on = {};
+    try { var saved = JSON.parse(localStorage.getItem("batchCols") || "null"); if (saved) { on = saved; } } catch (e) {}
+    if (!Object.keys(on).length) { DEFAULT_ON.forEach(function (k) { on[k] = true; }); }
+    on.objectid = true;
+    function cols() { return COLS.filter(function (c) { return on[c.k]; }); }
+
+    /* ---------- state ---------- */
+    var view = [], edits = {}, undo = [], sortKey = "", sortDir = 1, sel = { r0: 0, c0: 0, r1: 0, c1: 0 }, editing = null;
+    function val(r, k) { var e = edits[r.objectid]; return e && k in e ? e[k] : String(r[k] == null ? "" : r[k]); }
+    function nEdits() { var n = 0, recsN = 0; Object.keys(edits).forEach(function (id) { var c = Object.keys(edits[id]).length; if (c) { n += c; recsN++; } }); return [n, recsN]; }
+    function say(m, bad) { var e = $("bt-msg"); e.textContent = m || ""; e.style.color = bad ? "#b02a37" : ""; }
+
+    /* ---------- section picker ---------- */
+    function pathOf(r) { var s = String(r.shelf_location || "").trim(); return s ? s.split(SEP).map(function (p) { return p.trim(); }) : []; }
+    function inSection(r, sec) {
+        if (sec == "__all") { return true; }
+        var loc = String(r.shelf_location || "").trim();
+        if (sec == "__none") { return !loc; }
+        return loc == sec || loc.indexOf(sec + SEP) == 0;
+    }
+    function drawSections(keep) {
+        var prefixes = {};
+        recs.forEach(function (r) { var p = pathOf(r); p.forEach(function (x, i) { prefixes[p.slice(0, i + 1).join(SEP)] = 1; }); });
+        var list = Object.keys(prefixes).sort(natural), none = recs.filter(function (r) { return inSection(r, "__none"); }).length;
+        $("bt-sec").innerHTML = '<option value="__all">All books (' + recs.length + ')</option><option value="__none">Not on a shelf (' + none + ')</option>' +
+            list.map(function (p) { var d = p.split(SEP).length - 1, n = recs.filter(function (r) { return inSection(r, p); }).length; return '<option value="' + esc(p) + '">' + new Array(d + 1).join("\u2003") + esc(p.split(SEP).pop()) + (d ? "" : "") + ' (' + n + ')</option>'; }).join("");
+        if (keep) { $("bt-sec").value = keep; }
+        if (!$("bt-sec").value) { $("bt-sec").selectedIndex = 0; }
+    }
+
+    /* ---------- table ---------- */
+    function build() {
+        var sec = $("bt-sec").value, q = $("bt-q").value.trim().toLowerCase();
+        view = recs.filter(function (r) { return inSection(r, sec) && (!q || [r.objectid, r.title, r.creator].join(" ").toLowerCase().indexOf(q) != -1); });
+        var k = sortKey || "shelf_location";
+        view.sort(function (a, b) { return (sortDir) * natural(val(a, k), val(b, k)) || natural(a.objectid, b.objectid); });
+        render();
+    }
+    function render() {
+        var cs = cols();
+        var head = '<thead><tr><th class="bt-n" data-sort="objectid">ID</th>' + cs.slice(1).map(function (c) { return '<th data-sort="' + c.k + '" style="min-width:' + c.w + 'rem">' + esc(c.l) + (sortKey == c.k ? (sortDir > 0 ? " \u25B2" : " \u25BC") : "") + '</th>'; }).join("") + '</tr></thead>';
+        var body = view.map(function (r, ri) {
+            return '<tr>' + cs.map(function (c, ci) { return cell(r, c, ri, ci); }).join("") + '</tr>';
+        }).join("");
+        $("bt").innerHTML = head + '<tbody>' + body + '</tbody>';
+        $("bt-count").textContent = view.length + " book" + (view.length == 1 ? "" : "s") + " shown.";
+        if (sel.r1 >= view.length) { sel = { r0: 0, c0: sel.c0, r1: 0, c1: sel.c1 }; }
+        paintSel(); status();
+    }
+    function cellClass(r, c, ri, ci) {
+        var e = edits[r.objectid], cls = c.ro ? (ci == 0 ? "bt-n" : "bt-ro") : "";
+        if (e && c.k in e) { cls += " bt-dirty"; if (bad(c, e[c.k])) { cls += " bt-bad"; } }
+        return cls;
+    }
+    function cell(r, c, ri, ci) { return '<td class="' + cellClass(r, c, ri, ci) + '" data-r="' + ri + '" data-c="' + ci + '" title="' + esc(val(r, c.k)) + '">' + esc(val(r, c.k)) + '</td>'; }
+    function tdAt(ri, ci) { return $("bt").querySelector('td[data-r="' + ri + '"][data-c="' + ci + '"]'); }
+    function refreshCell(ri, ci) {
+        var c = cols()[ci], r = view[ri], td = tdAt(ri, ci); if (!td) { return; }
+        td.className = cellClass(r, c, ri, ci); td.textContent = val(r, c.k); td.title = val(r, c.k); td.classList.remove("bt-ed");
+        paintSel();
+    }
+    function bad(c, v) {
+        v = String(v).trim(); if (!v) { return false; }
+        if (c.t == "int") { return !/^\d+$/.test(v); }
+        if (c.t == "rating") { return !/^[1-5]$/.test(v); }
+        if (c.t == "date") { return !/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}(-\d{2}(-\d{2})?)?)$/.test(v); }
+        if (c.t == "status") { return STATUSES.indexOf(v) == -1; }
+        return false;
+    }
+    function status() {
+        var n = nEdits(); $("bt-save").disabled = !n[0]; $("bt-discard").disabled = !n[0]; $("bt-undo").disabled = !undo.length;
+        $("bt-save").textContent = n[0] ? "Save " + n[0] + " change" + (n[0] == 1 ? "" : "s") + " (" + n[1] + " record" + (n[1] == 1 ? "" : "s") + ")" : "Save changes";
+    }
+
+    /* ---------- selection ---------- */
+    function norm() { return { r0: Math.min(sel.r0, sel.r1), r1: Math.max(sel.r0, sel.r1), c0: Math.min(sel.c0, sel.c1), c1: Math.max(sel.c0, sel.c1) }; }
+    function paintSel() {
+        Array.prototype.forEach.call($("bt").querySelectorAll("td.bt-sel, td.bt-cur"), function (t) { t.classList.remove("bt-sel", "bt-cur"); });
+        var n = norm(), r, c, td;
+        if (n.r1 - n.r0 > 400) { n.r1 = n.r0 + 400; }
+        for (r = n.r0; r <= n.r1; r++) { for (c = n.c0; c <= n.c1; c++) { td = tdAt(r, c); if (td) { td.classList.add("bt-sel"); } } }
+        td = tdAt(sel.r1, sel.c1); if (td) { td.classList.add("bt-cur"); keepVisible(td); }
+    }
+    function keepVisible(td) {
+        var box = $("bt-scroll"), a = td.getBoundingClientRect(), b = box.getBoundingClientRect();
+        if (a.top < b.top + 34) { box.scrollTop -= (b.top + 34 - a.top); } else if (a.bottom > b.bottom) { box.scrollTop += (a.bottom - b.bottom); }
+        var stick = 90;
+        if (a.left < b.left + stick) { box.scrollLeft -= (b.left + stick - a.left); } else if (a.right > b.right) { box.scrollLeft += (a.right - b.right); }
+    }
+    function moveTo(r, c, extend) {
+        r = Math.max(0, Math.min(view.length - 1, r)); c = Math.max(0, Math.min(cols().length - 1, c));
+        if (extend) { sel.r1 = r; sel.c1 = c; } else { sel = { r0: r, c0: c, r1: r, c1: c }; }
+        paintSel();
+    }
+
+    /* ---------- changing values ---------- */
+    function setVal(ri, ci, v, batch) {
+        var c = cols()[ci], r = view[ri]; if (!r || !c || c.ro) { return false; }
+        v = String(v).replace(/\r?\n/g, " ");
+        var old = val(r, c.k); if (old == v) { return false; }
+        var e = edits[r.objectid] = edits[r.objectid] || {}, orig = String(r[c.k] == null ? "" : r[c.k]);
+        batch.push({ id: r.objectid, k: c.k, old: e[c.k], had: c.k in e });
+        if (v == orig) { delete e[c.k]; } else { e[c.k] = v; }
+        if (!Object.keys(e).length) { delete edits[r.objectid]; }
+        return true;
+    }
+    function commit(batch) { if (batch.length) { undo.push(batch); if (undo.length > 200) { undo.shift(); } } status(); }
+    function redrawChanged(batch) { batch.forEach(function (b) { var ri = view.indexOf(byId[b.id]), ci = cols().map(function (c) { return c.k; }).indexOf(b.k); if (ri != -1 && ci != -1) { refreshCell(ri, ci); } }); }
+    function doUndo() {
+        var batch = undo.pop(); if (!batch) { return; }
+        batch.slice().reverse().forEach(function (b) {
+            var e = edits[b.id] = edits[b.id] || {};
+            if (b.had) { e[b.k] = b.old; } else { delete e[b.k]; }
+            if (!Object.keys(e).length) { delete edits[b.id]; }
+        });
+        redrawChanged(batch); status();
+    }
+    function apply(fn) { var batch = []; fn(batch); redrawChanged(batch); commit(batch); return batch.length; }
+
+    /* ---------- in-cell editor ---------- */
+    function startEdit(first) {
+        var c = cols()[sel.c1], r = view[sel.r1]; if (!c || !r || c.ro) { return; }
+        var td = tdAt(sel.r1, sel.c1), cur = val(r, c.k), inp = document.createElement("input");
+        inp.type = "text"; inp.value = first == null ? cur : first; td.classList.add("bt-ed"); td.textContent = ""; td.appendChild(inp);
+        if (sugg[c.k] && sugg[c.k].length) { $("bt-dl").innerHTML = sugg[c.k].map(function (s) { return '<option value="' + esc(s) + '">'; }).join(""); inp.setAttribute("list", "bt-dl"); }
+        editing = { ri: sel.r1, ci: sel.c1, input: inp };
+        inp.focus(); if (first == null) { inp.select(); }
+        inp.addEventListener("keydown", function (e) {
+            if (e.key == "Enter" || e.key == "Tab") { e.preventDefault(); e.stopPropagation(); finish(true); if (e.key == "Enter") { moveTo(sel.r1 + (e.shiftKey ? -1 : 1), sel.c1); } else { moveTo(sel.r1, sel.c1 + (e.shiftKey ? -1 : 1)); } $("bt-scroll").focus(); }
+            else if (e.key == "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); $("bt-scroll").focus(); }
+            else { e.stopPropagation(); }
+        });
+        inp.addEventListener("blur", function () { if (editing && editing.input == inp) { finish(true); } });
+    }
+    function finish(save) {
+        if (!editing) { return; }
+        var ed = editing, v = ed.input.value; editing = null;
+        if (save) { apply(function (b) { setVal(ed.ri, ed.ci, v, b); }); } else { refreshCell(ed.ri, ed.ci); }
+        refreshCell(ed.ri, ed.ci);
+    }
+
+    /* ---------- keyboard, mouse, clipboard ---------- */
+    var drag = false;
+    $("bt").addEventListener("mousedown", function (e) {
+        var td = e.target.closest ? e.target.closest("td") : null; if (!td || td.querySelector("input")) { return; }
+        if (editing) { finish(true); }
+        var r = +td.getAttribute("data-r"), c = +td.getAttribute("data-c");
+        if (e.shiftKey) { sel.r1 = r; sel.c1 = c; paintSel(); } else { sel = { r0: r, c0: c, r1: r, c1: c }; paintSel(); drag = true; }
+        $("bt-scroll").focus({ preventScroll: true }); e.preventDefault();
+    });
+    $("bt").addEventListener("mouseover", function (e) { if (!drag) { return; } var td = e.target.closest ? e.target.closest("td") : null; if (td) { sel.r1 = +td.getAttribute("data-r"); sel.c1 = +td.getAttribute("data-c"); paintSel(); } });
+    document.addEventListener("mouseup", function () { drag = false; });
+    $("bt").addEventListener("dblclick", function (e) { var td = e.target.closest ? e.target.closest("td") : null; if (td && !td.querySelector("input")) { startEdit(); } });
+    $("bt").addEventListener("click", function (e) {
+        var th = e.target.closest ? e.target.closest("th[data-sort]") : null; if (!th) { return; }
+        var k = th.getAttribute("data-sort"); if (sortKey == k) { sortDir = -sortDir; } else { sortKey = k; sortDir = 1; } build();
+    });
+    function selectionTSV() {
+        var n = norm(), cs = cols(), out = [], r, c, line;
+        for (r = n.r0; r <= n.r1; r++) { line = []; for (c = n.c0; c <= n.c1; c++) { line.push(val(view[r], cs[c].k)); } out.push(line.join("\t")); }
+        return out.join("\n");
+    }
+    $("bt-scroll").addEventListener("keydown", function (e) {
+        if (editing) { return; }
+        var k = e.key, ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && (k == "z" || k == "Z")) { e.preventDefault(); doUndo(); return; }
+        if (ctrl && (k == "s" || k == "S")) { e.preventDefault(); save(); return; }
+        if (ctrl && (k == "d" || k == "D")) { e.preventDefault(); fillDown(); return; }
+        if (ctrl) { return; }
+        if (k == "ArrowDown") { e.preventDefault(); moveTo(sel.r1 + 1, sel.c1, e.shiftKey); }
+        else if (k == "ArrowUp") { e.preventDefault(); moveTo(sel.r1 - 1, sel.c1, e.shiftKey); }
+        else if (k == "ArrowLeft") { e.preventDefault(); moveTo(sel.r1, sel.c1 - 1, e.shiftKey); }
+        else if (k == "ArrowRight") { e.preventDefault(); moveTo(sel.r1, sel.c1 + 1, e.shiftKey); }
+        else if (k == "Tab") { e.preventDefault(); moveTo(sel.r1, sel.c1 + (e.shiftKey ? -1 : 1)); }
+        else if (k == "Enter" || k == "F2") { e.preventDefault(); startEdit(); }
+        else if (k == "Home") { e.preventDefault(); moveTo(sel.r1, 0, e.shiftKey); }
+        else if (k == "End") { e.preventDefault(); moveTo(sel.r1, cols().length - 1, e.shiftKey); }
+        else if (k == "PageDown") { e.preventDefault(); moveTo(sel.r1 + 15, sel.c1, e.shiftKey); }
+        else if (k == "PageUp") { e.preventDefault(); moveTo(sel.r1 - 15, sel.c1, e.shiftKey); }
+        else if (k == "Delete" || k == "Backspace") { e.preventDefault(); var n = norm(); apply(function (b) { for (var r = n.r0; r <= n.r1; r++) { for (var c = n.c0; c <= n.c1; c++) { setVal(r, c, "", b); } } }); }
+        else if (k.length == 1 && !e.altKey) { e.preventDefault(); startEdit(k); }
+    });
+    $("bt-scroll").addEventListener("copy", function (e) { if (editing) { return; } e.clipboardData.setData("text/plain", selectionTSV()); e.preventDefault(); });
+    $("bt-scroll").addEventListener("cut", function (e) { if (editing) { return; } e.clipboardData.setData("text/plain", selectionTSV()); e.preventDefault(); var n = norm(); apply(function (b) { for (var r = n.r0; r <= n.r1; r++) { for (var c = n.c0; c <= n.c1; c++) { setVal(r, c, "", b); } } }); });
+    $("bt-scroll").addEventListener("paste", function (e) {
+        if (editing) { return; }
+        var text = (e.clipboardData || window.clipboardData).getData("text"); if (text == null || text === "") { return; }
+        e.preventDefault();
+        var lines = text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n").map(function (l) { return l.split("\t"); }), n = norm(), single = lines.length == 1 && lines[0].length == 1, cs = cols();
+        var count = apply(function (b) {
+            if (single && (n.r1 > n.r0 || n.c1 > n.c0)) { for (var r = n.r0; r <= n.r1; r++) { for (var c = n.c0; c <= n.c1; c++) { setVal(r, c, lines[0][0], b); } } }
+            else { lines.forEach(function (row, i) { row.forEach(function (v, j) { if (n.r0 + i < view.length && n.c0 + j < cs.length) { setVal(n.r0 + i, n.c0 + j, v, b); } }); }); }
+        });
+        say(count ? "Pasted into " + count + " cell" + (count == 1 ? "" : "s") + ". Not saved yet." : "Nothing changed.");
+    });
+    function fillDown() {
+        var n = norm(), cnt = apply(function (b) {
+            for (var c = n.c0; c <= n.c1; c++) {
+                var from = n.r1 > n.r0 ? n.r0 : n.r0 - 1; if (from < 0) { continue; }
+                var v = val(view[from], cols()[c].k);
+                for (var r = (n.r1 > n.r0 ? n.r0 + 1 : n.r0); r <= n.r1; r++) { setVal(r, c, v, b); }
+            }
+        });
+        say(cnt ? "Filled " + cnt + " cell" + (cnt == 1 ? "" : "s") + ". Not saved yet." : "Nothing to fill.");
+    }
+
+    /* ---------- toolbar ---------- */
+    function drawColList() {
+        $("bt-collist").innerHTML = COLS.map(function (c) { return '<label><input type="checkbox" data-col="' + c.k + '"' + (on[c.k] ? " checked" : "") + (c.k == "objectid" ? " disabled" : "") + '> ' + esc(c.l) + '</label>'; }).join("");
+    }
+    $("bt-collist").addEventListener("change", function (e) {
+        var k = e.target.getAttribute("data-col"); if (!k) { return; } on[k] = e.target.checked;
+        try { localStorage.setItem("batchCols", JSON.stringify(on)); } catch (x) {}
+        sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; render();
+    });
+    $("bt-sec").addEventListener("change", function () { if (guard()) { edits = {}; undo = []; sortKey = ""; sortDir = 1; sel = { r0: 0, c0: 0, r1: 0, c1: 0 }; say(""); build(); } else { $("bt-sec").value = lastSec; } lastSec = $("bt-sec").value; });
+    var lastSec = "__all", qT = 0;
+    $("bt-q").addEventListener("input", function () { clearTimeout(qT); qT = setTimeout(build, 200); });
+    $("bt-undo").addEventListener("click", doUndo);
+    $("bt-discard").addEventListener("click", function () { if (window.confirm("Throw away all unsaved changes?")) { edits = {}; undo = []; say("Discarded."); render(); } });
+    function guard() { return !nEdits()[0] || window.confirm("You have unsaved changes. Leave this section and lose them?"); }
+    window.addEventListener("beforeunload", function (e) { if (nEdits()[0]) { e.preventDefault(); e.returnValue = ""; } });
+
+    /* ---------- save ---------- */
+    var saving = false;
+    function save() {
+        if (saving || !nEdits()[0]) { return; }
+        if (editing) { finish(true); }
+        var problems = [], changes = [];
+        Object.keys(edits).forEach(function (id) {
+            Object.keys(edits[id]).forEach(function (k) {
+                var c = COLS.filter(function (x) { return x.k == k; })[0], v = String(edits[id][k]).trim();
+                if (c && bad(c, v)) { problems.push(id + " " + c.l + ": “" + v + "”"); }
+                changes.push({ id: id, k: k, v: v });
+            });
+        });
+        if (problems.length) { say("Fix these first (red cells): " + problems.slice(0, 4).join("; ") + (problems.length > 4 ? " and " + (problems.length - 4) + " more" : "") + ".", true); return; }
+        saving = true; $("bt-save").disabled = true; say("Saving…");
+        var sec = $("bt-sec").selectedOptions[0] ? $("bt-sec").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "").trim() : "";
+        var recsN = nEdits()[1];
+        ShelfData.updateCatalogue("Batch edit: " + changes.length + " change" + (changes.length == 1 ? "" : "s") + " in " + recsN + " record" + (recsN == 1 ? "" : "s") + (sec ? " (" + sec + ")" : ""), function (objs, header) {
+            var o = {}; objs.forEach(function (x) { o[x.objectid] = x; });
+            changes.forEach(function (ch) { if (!o[ch.id]) { throw new Error("A record (" + ch.id + ") is no longer in the catalogue. Reload the page."); } if (header.indexOf(ch.k) == -1) { throw new Error("The catalogue has no " + ch.k + " column."); } });
+            var day = isoToday(), touched = {};
+            changes.forEach(function (ch) { o[ch.id][ch.k] = ch.v; touched[ch.id] = touched[ch.id] || {}; touched[ch.id][ch.k] = 1; });
+            Object.keys(touched).forEach(function (id) {
+                var r = o[id];
+                if (touched[id].shelf_location && !touched[id].date_shelved && header.indexOf("date_shelved") != -1) { r.date_shelved = r.shelf_location ? todayUS() : ""; }
+                if (header.indexOf("record_history") != -1) {
+                    var h = r.record_history || "", who = (h.match(/\((?:Created|Edited); ([^)]+)\)/) || [0, "A. Mendizabal"])[1];
+                    if (h.indexOf(day + " (Edited") == -1) { r.record_history = (h ? h + " | " : "") + day + " (Edited; " + who + ")"; }
+                }
+            });
+        }).then(function () {
+            var day = isoToday();
+            changes.forEach(function (ch) { var r = byId[ch.id]; r[ch.k] = ch.v; });
+            Object.keys(edits).forEach(function (id) { var r = byId[id], k = edits[id]; if (k.shelf_location !== undefined && k.date_shelved === undefined && "date_shelved" in r) { r.date_shelved = r.shelf_location ? todayUS() : ""; } });
+            edits = {}; undo = []; drawSections($("bt-sec").value); lastSec = $("bt-sec").value; render();
+            say("Saved " + changes.length + " change" + (changes.length == 1 ? "" : "s") + " in " + recsN + " record" + (recsN == 1 ? "" : "s") + ". The public pages update after the site rebuilds.");
+        }).catch(function (e) { say(e && e.message ? e.message : "That didn't save.", true); }).then(function () { saving = false; status(); });
+    }
+    $("bt-save").addEventListener("click", save);
+
+    drawColList(); drawSections(); lastSec = $("bt-sec").value; build();
+})();
+</script>
