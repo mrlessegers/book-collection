@@ -29,8 +29,9 @@ layout: default
         <div class="rg-cycle rg-group">
             <label class="tl-label" for="rg-group">Group by</label>
             <select id="rg-group" class="form-select">
-                <option value="block">Block</option>
-                <option value="cycle">Cycle</option>
+                <option value="block">Combined, by block</option>
+                <option value="stack">Stacked: one list above the other</option>
+                <option value="cycle">By list only (no blocks)</option>
                 <option value="none">No grouping (one grid)</option>
             </select>
         </div>
@@ -170,7 +171,7 @@ layout: default
     recs.forEach(function (r) { by[r.objectid] = r; });
     /* lists: name, status, description and the ordered blocks (sub-categories) of each list */
     var meta = {};
-    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean), def: /^(1|true|yes|y)$/i.test(String(l.default || "").trim()) }; } });
+    (LISTS || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, status: l.status || "active", description: l.description || "", blocks: String(l.blocks || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean), def: /^(1|true|yes|y)$/i.test(String(l.default || "").trim()), show: String(l.default_show || "").split(";").map(function (x) { return x.trim(); }).filter(Boolean), group: String(l.default_group || "").trim() }; } });
     function defaultList() { var k = Object.keys(meta).filter(function (n) { return meta[n].def; })[0]; return k || DEFAULT_CYCLE; }
     function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
     function state(r) {
@@ -273,6 +274,7 @@ layout: default
         if (mode == "block") { mine.forEach(function (b) { if (!blocks[b] && edit1) { blocks[b] = []; } }); }
         var rest = Object.keys(blocks), order;
         if (mode == "none") { order = ["All books"]; }
+        else if (mode == "stack") { order = []; }
         else if (mode == "cycle") { order = names.filter(function (b) { return blocks[b]; }); }
         else {
             order = mine.filter(function (b) { return blocks[b]; });
@@ -281,12 +283,23 @@ layout: default
         var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
-        $("rg-blocks").innerHTML = order.map(function (b) {
-            var full = blocks[b], d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
+        function sec(b, full) {
+            var d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
             if (!items.length && !edit1) { return ""; }
             var add = edit1 && b != "Other" ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" data-block="' + esc(b) + '"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
             return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + add + '</ul></section>';
-        }).join("") || '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : on.length ? "No books in this cycle yet." : "Tick at least one list.") + '</p>';
+        }
+        function stackHtml() {
+            return on.map(function (n) {
+                var mineL = meta[n] ? meta[n].blocks : [], bl = {}, mineBooks = list.filter(function (r) { return listOf(r) == n; });
+                mineBooks.forEach(function (r) { var b = r.reading_category || "Other"; (bl[b] = bl[b] || []).push(r); });
+                var ord = mineL.filter(function (b) { return bl[b]; });
+                BLOCKS.concat(Object.keys(bl).sort()).forEach(function (b) { if (bl[b] && ord.indexOf(b) == -1) { ord.push(b); } });
+                var inner = ord.map(function (b) { return sec(b, bl[b]); }).join(""), dn = mineBooks.filter(function (r) { return state(r) == "read"; }).length;
+                return inner ? '<section class="rg-list-sec"><h2 class="rg-list-title">' + esc(n) + ' <small>' + dn + ' of ' + mineBooks.length + ' read</small></h2>' + inner + '</section>' : "";
+            }).join("");
+        }
+        $("rg-blocks").innerHTML = (mode == "stack" ? stackHtml() : order.map(function (b) { return sec(b, blocks[b]); }).join("")) || '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : on.length ? "No books in this cycle yet." : "Tick at least one list.") + '</p>';
         drawBulk();
     }
     function refreshAll() { recount(); refreshNames(); drawPicker(); drawPanel(); renderNow(); render(); }
@@ -325,7 +338,9 @@ layout: default
             '<div><label class="tl-label" for="ld-name">List name</label><input id="ld-name" class="form-control form-control-sm" value="' + esc(one) + '"></div>' +
             '<div><label class="tl-label" for="ld-status">Status</label><select id="ld-status" class="form-select form-select-sm">' + [["planned", "Planned"], ["active", "Active"], ["done", "Done"]].map(function (s) { return '<option value="' + s[0] + '"' + (m.status == s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select></div>' +
             '<div class="rg-ld-wide"><label class="tl-label" for="ld-desc">Description</label><input id="ld-desc" class="form-control form-control-sm" value="' + esc(m.description) + '" placeholder="Optional"></div>' +
-            '<div class="rg-ld-wide"><label class="rg-opt"><input type="checkbox" id="ld-default"' + (m.def ? " checked" : "") + '> <span>Show this list first when the Reading page opens</span></label></div></div>' +
+            '<div class="rg-ld-wide"><label class="rg-opt"><input type="checkbox" id="ld-default"' + (m.def ? " checked" : "") + '> <span>Show this list first when the Reading page opens</span></label></div>' +
+            '<div class="rg-ld-wide rg-ld-open"><span class="tl-label">When it opens, show</span> ' + [["unread", "To read"], ["reading", "Reading now"], ["read", "Read"]].map(function (s) { return '<label class="rg-opt"><input type="checkbox" data-ldshow="' + s[0] + '"' + (!m.show.length || m.show.indexOf(s[0]) != -1 ? " checked" : "") + '> <span>' + s[1] + '</span></label>'; }).join("") +
+            ' <label class="tl-label" for="ld-group">Layout</label> <select id="ld-group" class="form-select form-select-sm">' + [["block", "Combined, by block"], ["stack", "Stacked: one list above the other"], ["cycle", "By list only"], ["none", "One grid"]].map(function (g) { return '<option value="' + g[0] + '"' + ((m.group || "block") == g[0] ? " selected" : "") + '>' + g[1] + '</option>'; }).join("") + '</select></div></div>' +
             '<div class="rg-ld-actions"><button type="button" class="btn btn-sm ed-primary" data-ld="save">Save list details</button> ' +
             '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="delete"' + (n ? ' disabled title="Remove its books first"' : '') + '>Delete list</button> ' +
             '<span class="rg-ld-n">' + n + (n == 1 ? " book" : " books") + '</span></div>' +
@@ -334,7 +349,10 @@ layout: default
             (!m.blocks.length && !n ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ld="usual">Add the usual blocks</button>' : '') + '</span></div>';
     }
     function saveDetails() {
-        var one = singleList(), m = metaFor(one), name = $("ld-name").value.trim(), status = $("ld-status").value, desc = $("ld-desc").value.trim(), isDef = $("ld-default").checked;
+        var one = singleList(), m = metaFor(one), name = $("ld-name").value.trim(), status = $("ld-status").value, desc = $("ld-desc").value.trim(), isDef = $("ld-default").checked,
+            shows = Array.prototype.filter.call(document.querySelectorAll("[data-ldshow]"), function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-ldshow"); }),
+            grp = $("ld-group").value;
+        if (shows.length == 3 || !shows.length) { shows = []; } if (grp == "block") { grp = ""; }
         if (!name) { say("A list needs a name.", true); return; }
         if (name.toLowerCase() == "unassigned") { say("“Unassigned” is reserved for books with no list.", true); return; }
         if (name != one && taken(name, one)) { say("There is already a list called “" + name + "”.", true); return; }
@@ -348,13 +366,13 @@ layout: default
                 var row = rows.filter(function (r) { return r.name == one; })[0];
                 if (!row) { row = { name: one, blocks: m.blocks.join(";") }; rows.push(row); }
                 row.name = name; row.status = status; row.description = desc;
-                rows.forEach(function (r) { r.default = ""; });
-                row.default = isDef ? "1" : "";
+                rows.forEach(function (r) { r.default = ""; r.default_show = ""; r.default_group = ""; });
+                row.default = isDef ? "1" : ""; row.default_show = isDef ? shows.join(";") : ""; row.default_group = isDef ? grp : "";
             });
         }).then(function () {
             recs.forEach(function (r) { if (String(r.reading_list || "").trim() == one && renamed) { r.reading_list = name; } });
-            delete meta[one]; Object.keys(meta).forEach(function (k) { if (isDef) { meta[k].def = false; } });
-            meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef };
+            delete meta[one]; Object.keys(meta).forEach(function (k) { if (isDef) { meta[k].def = false; meta[k].show = []; meta[k].group = ""; } });
+            meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef, show: isDef ? shows : [], group: isDef ? grp : "" };
             if (renamed) { delete picked[one]; picked[name] = true; }
             refreshAll(); say("Saved to GitHub" + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
         }).catch(fail);
@@ -651,6 +669,13 @@ layout: default
         b.textContent = all ? "Select all" : "Clear"; drawBulk();
     });
 
+    (function () { /* the default list can also fix which statuses and layout the page opens with */
+        var k = Object.keys(meta).filter(function (n) { return meta[n].def; })[0], m = k && meta[k];
+        if (!m) { return; }
+        if (m.show.length) { show = { unread: m.show.indexOf("unread") != -1, reading: m.show.indexOf("reading") != -1, read: m.show.indexOf("read") != -1 }; }
+        Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (c) { c.setAttribute("aria-pressed", show[c.getAttribute("data-st")] ? "true" : "false"); });
+        if (m.group && document.querySelector('#rg-group option[value="' + m.group + '"]')) { $("rg-group").value = m.group; }
+    })();
     drawPicker(); renderNow(); render();
 })();
 </script>
