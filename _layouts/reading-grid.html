@@ -374,7 +374,7 @@ layout: default
             delete meta[one]; Object.keys(meta).forEach(function (k) { if (isDef) { meta[k].def = false; meta[k].show = []; meta[k].group = ""; } });
             meta[name] = { name: name, status: status, description: desc, blocks: m.blocks, def: isDef, show: isDef ? shows : [], group: isDef ? grp : "" };
             if (renamed) { delete picked[one]; picked[name] = true; }
-            refreshAll(); say("Saved to GitHub" + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
+            refreshAll(); say("Saved to GitHub" + (isDef ? "; this list opens first" + (shows.length ? " showing only " + shows.join(", ").replace("unread", "to read") : "") + " the next time the page loads" : "") + (moved ? "; " + moved + " books renamed" : "") + ". The public page updates after Vercel redeploys.");
         }).catch(fail);
     }
     function createList() {
@@ -412,6 +412,10 @@ layout: default
         else if (a == "delete") { deleteList(); }
         else if (a == "block") { var v = $("ld-block").value.trim(); if (v) { addBlocks(one, [v]); } else { say("Type the block's name first.", true); } }
         else if (a == "usual") { addBlocks(one, BLOCKS.slice()); }
+    });
+    /* choosing opening statuses or layout only means something for the default list, so tick it */
+    $("rg-ld").addEventListener("change", function (e) {
+        if (e.target.hasAttribute("data-ldshow") || e.target.id == "ld-group") { var d = $("ld-default"); if (d) { d.checked = true; } }
     });
     $("rg-ld").addEventListener("keydown", function (e) { if (e.key == "Enter" && e.target.id == "ld-block") { e.preventDefault(); var v = e.target.value.trim(); if (v) { addBlocks(singleList(), [v]); } } });
     $("rg-newlist").addEventListener("click", createList);
