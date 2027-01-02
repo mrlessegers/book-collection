@@ -243,13 +243,13 @@ layout: default
     }
 
     /* ---------- tiles and blocks ---------- */
-    function tile(r) {
+    function tile(r, inGroup) {
         var st = state(r), img = bestCover(r), t = title(r.title), tag = st == "read" ? "Read" : st == "reading" ? "Reading now" : "To read";
         var pick = editing ? '<label class="rg-pick" title="Select to move several books at once"><input type="checkbox" data-pick="' + esc(r.objectid) + '"' + (sel[r.objectid] ? " checked" : "") + ' aria-label="Select ' + esc(t) + '"></label>' : "";
         return '<li class="rg-tile rg-' + st + (sel[r.objectid] ? " rg-picked" : "") + '">' + pick + '<a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
             '<span class="rg-cover">' + (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(t) + '" loading="lazy">' : '<span class="rg-nocover">' + esc(t) + '</span>') +
             (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + (ord(r) != null ? '<i class="rg-ord" title="Reading order">' + esc(String(r.reading_order).trim()) + '</i>' : '') + '</span>' +
-            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span>' + (String(r.series || "").trim() ? '<span class="rg-series">' + esc(String(r.series).trim()) + '</span>' : '') + '</span><span class="sr-only">' + tag + '</span></a>' +
+            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span>' + (!inGroup && String(r.series || "").trim() ? '<span class="rg-series">' + esc(String(r.series).trim()) + '</span>' : '') + '</span><span class="sr-only">' + tag + '</span></a>' +
             (editing ? '<button type="button" class="rg-pencil" data-edit="' + esc(r.objectid) + '" aria-label="Edit ' + esc(t) + '" title="Edit status or block">&#9998;</button>' : '') + '</li>';
     }
     var show = { unread: true, reading: true, read: true };
@@ -290,11 +290,19 @@ layout: default
         var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
         $("rg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
         $("rg-bar-fill").style.width = pct + "%";
+        /* books with a series / curated group label sit together under their own sub-heading; the rest stay in the main grid */
+        function gridHtml(items, add) {
+            var loose = [], groups = {}, names = [];
+            items.forEach(function (r) { var s = String(r.series || "").trim(); if (!s) { loose.push(r); } else { if (!groups[s]) { groups[s] = []; names.push(s); } groups[s].push(r); } });
+            var html = loose.length || add || !names.length ? '<ul class="rg-grid list-unstyled">' + loose.map(function (r) { return tile(r); }).join("") + add + '</ul>' : "";
+            names.sort().forEach(function (s) { html += '<h4 class="rg-sub">' + esc(s) + ' <small>' + groups[s].length + (groups[s].length == 1 ? " book" : " books") + '</small></h4><ul class="rg-grid list-unstyled">' + groups[s].map(function (r) { return tile(r, true); }).join("") + '</ul>'; });
+            return html;
+        }
         function sec(b, full) {
             var d = full.filter(function (r) { return state(r) == "read"; }).length, items = full.filter(shown).sort(cmp(sortSel.value));
             if (!items.length && !edit1) { return ""; }
             var add = edit1 && b != "Other" ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" data-block="' + esc(b) + '"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
-            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + add + '</ul></section>';
+            return '<section class="rg-block"><h3 class="rg-block-title">' + esc(b) + ' <small>' + d + ' of ' + full.length + ' read' + (items.length != full.length ? ', ' + items.length + ' shown' : '') + '</small>' + (editing && items.length ? ' <button type="button" class="rg-selall" data-selall="1">Select all</button>' : '') + '</h3>' + gridHtml(items, add) + '</section>';
         }
         function stackHtml() {
             return on.map(function (n) {
