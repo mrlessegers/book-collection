@@ -2,6 +2,7 @@ display_name,stub,dropdown_parent,description,icon,also_active
 Home,/,,,,
 Browse,/browse.html,,,,/item.html
 Reading,/reading.html,,,,
+Monthly,/monthly.html,,,,
 Explore,,,,,
 Creators,/creators.html,Explore,"Authors, editors and translators",people,/creator.html
 Subjects,/subjects.html,Explore,Every theme with its own page,tags,/subject.html

@@ -1,0 +1,315 @@
+---
+# Monthly reading lists as a cover grid.
+#   - A monthly list is the monthly_list column of the catalogue ("January 2027"). It is separate from reading_list
+#     (the yearly SciFutural cycles), so one book can be on both.
+#   - Names and descriptions of lists live in _data/monthly-lists.csv (name, description); lists that books already use
+#     but the file does not know are picked up automatically.
+#   - Anyone can look. When logged in as admin, "Edit lists" lets you create, rename and delete a month, add books from the
+#     catalogue, change a book's status and take a book off the month. Every change is saved to GitHub through
+#     /api/github (assets/js/shelf-data.js); the token stays on the server.
+layout: default
+---
+<div class="container py-4 rg-page">
+    {{ content }}
+
+    <div class="rg-editbar" data-admin-only>
+        <button type="button" id="mg-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false">Edit lists</button>
+        <button type="button" id="mg-new" class="btn btn-outline-secondary btn-sm" hidden>+ New monthly list</button>
+        <span id="mg-msg" class="rg-edit-msg" role="status" aria-live="polite"></span>
+    </div>
+
+    <div class="rg-top">
+        <div class="rg-cycle">
+            <label class="tl-label" for="mg-list">Month</label>
+            <select id="mg-list" class="form-select"></select>
+        </div>
+        <div class="rg-cycle rg-sort">
+            <label class="tl-label" for="mg-sort">Sort by</label>
+            <select id="mg-sort" class="form-select">
+                <option value="author">Author (A to Z)</option>
+                <option value="title">Title (A to Z)</option>
+                <option value="status">Status (reading, to read, read)</option>
+                <option value="read-new">Date finished (newest first)</option>
+                <option value="rating">Rating (highest first)</option>
+            </select>
+        </div>
+        <div class="rg-progress" aria-live="polite">
+            <p id="mg-progress-text" class="rl-progress-text"></p>
+            <div class="rl-bar" role="progressbar" aria-label="Books read this month" aria-valuemin="0" aria-valuemax="100"><span id="mg-bar-fill"></span></div>
+        </div>
+        <div class="rg-legend" role="group" aria-label="Show books by status">
+            <button type="button" class="rg-chip" data-st="unread" aria-pressed="true"><span class="rg-swatch rg-sw-unread" aria-hidden="true"></span>To read</button>
+            <button type="button" class="rg-chip" data-st="reading" aria-pressed="true"><span class="rg-swatch rg-sw-reading" aria-hidden="true"></span>Reading now</button>
+            <button type="button" class="rg-chip" data-st="read" aria-pressed="true"><span class="rg-swatch rg-sw-read" aria-hidden="true"></span>Read</button>
+        </div>
+    </div>
+
+    <section id="mg-ld" class="rg-ld" aria-label="List details" hidden></section>
+    <p id="mg-desc" class="ed-hint" hidden></p>
+
+    <div id="mg-blocks"></div>
+
+    <p class="rg-login-link"><a href="{{ '/login.html' | relative_url }}?next={{ '/monthly.html' | relative_url }}">Edit these lists (admin login)</a></p>
+
+    <dialog id="mg-new-d" class="ed-dialog" data-admin-only aria-labelledby="mg-new-title">
+        <div class="ed-dialog-head">
+            <h2 id="mg-new-title">New monthly list</h2>
+            <button type="button" id="mg-new-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <div class="rg-te-grid">
+            <div><label class="tl-label" for="mg-new-name">Name</label><input id="mg-new-name" class="form-control form-control-sm" placeholder="January 2027"></div>
+            <div><label class="tl-label" for="mg-new-desc">Description (optional)</label><input id="mg-new-desc" class="form-control form-control-sm"></div>
+        </div>
+        <p id="mg-new-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions"><button type="button" id="mg-new-save" class="btn btn-sm ed-primary">Create list</button></div>
+    </dialog>
+
+    <dialog id="mg-ab" class="ed-dialog fb-dialog" data-admin-only aria-labelledby="mg-ab-title">
+        <div class="ed-dialog-head">
+            <h2 id="mg-ab-title">Add a book</h2>
+            <button type="button" id="mg-ab-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="mg-ab-where" class="ed-hint"></p>
+        <input type="search" id="mg-ab-q" class="form-control form-control-sm" placeholder="Search your catalogue by title, author or object ID" autocomplete="off">
+        <p id="mg-ab-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <ul id="mg-ab-res" class="fb-results list-unstyled"></ul>
+    </dialog>
+
+    <dialog id="mg-te" class="ed-dialog" data-admin-only aria-labelledby="mg-te-title">
+        <div class="ed-dialog-head">
+            <h2 id="mg-te-title">Edit book</h2>
+            <button type="button" id="mg-te-close" class="btn-close" aria-label="Close"></button>
+        </div>
+        <p id="mg-te-who" class="ed-hint"></p>
+        <div class="rg-te-grid"><div><label class="tl-label" for="mg-te-status">Status</label><select id="mg-te-status" class="form-select form-select-sm"></select></div></div>
+        <p id="mg-te-msg" class="ed-status" role="status" aria-live="polite"></p>
+        <div class="rg-te-actions">
+            <button type="button" id="mg-te-save" class="btn btn-sm ed-primary">Save</button>
+            <button type="button" id="mg-te-remove" class="btn btn-outline-secondary btn-sm">Take off this month</button>
+            <a id="mg-te-rec" class="ed-link" href="#">Edit the full record</a>
+        </div>
+    </dialog>
+</div>
+
+<script src="{{ '/assets/js/shelf-data.js' | relative_url }}"></script>
+<script>
+(function () {
+    "use strict";
+    var ALL = {{ site.data[site.metadata] | jsonify }};
+    var MONTHLY = {{ site.data["monthly-lists"] | jsonify }};
+    var ITEM_URL = {{ '/item.html' | relative_url | jsonify }}, COVER_DIR = {{ '/objects/' | relative_url | jsonify }}, EDIT_URL = {{ '/edit.html' | relative_url | jsonify }};
+    var STATUSES = ["To read", "Currently reading", "Done", "Did not finish (DNF)", "Reference"];
+    var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    ShelfData.config({ api: {{ '/api/github' | relative_url | jsonify }}, csv: "_data/{{ site.metadata }}.csv" });
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function title(t) { return String(t || "").replace(/\s*\[book-a-like\]/i, "").replace(/\.\s*$/, ""); }
+    function plain(n) { n = n.replace(/\s*\([^)]*\)/, "").trim(); var p = n.split(","); return p.length == 2 ? p[1].trim() + " " + p[0].trim() : n; }
+    function authors(v) { return String(v || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(plain).join(", "); }
+    function cover(r) { return !r || !r.filename ? "" : (/^https?:|\//.test(r.filename) ? r.filename : COVER_DIR + r.filename); }
+    function todayUS() { var d = new Date(); return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear(); }
+    function open(d) { if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } }
+    function close(d) { if (d.close) { d.close(); } else { d.removeAttribute("open"); } }
+
+    var recs = ALL.filter(function (r) { return r.objectid && String(r.objectid).trim(); }), by = {};
+    recs.forEach(function (r) { by[r.objectid] = r; });
+    var meta = {};
+    (MONTHLY || []).forEach(function (l) { if (l.name) { meta[l.name] = { name: l.name, description: l.description || "" }; } });
+    function related(r) { return String(r.related || "").split(";").map(function (s) { return by[s.trim()]; }).filter(Boolean); }
+    function state(r) {
+        var s = [r].concat(related(r)).map(function (x) { return x.reading_status; });
+        return s.indexOf("Done") != -1 ? "read" : s.indexOf("Currently reading") != -1 ? "reading" : "unread";
+    }
+    function bestCover(r) {
+        var all = [r].concat(related(r)).filter(function (x) { return x.filename; });
+        var local = all.filter(function (x) { return !/^https?:|\//.test(x.filename); })[0];
+        return cover(local || all[0]);
+    }
+    function monthOf(r) { return String(r.monthly_list || "").trim(); }
+    /* "January 2027" sorts by date; anything else goes after the dated ones, A to Z */
+    function stamp(n) { var m = String(n).match(/^([A-Za-z]+)\.?\s+(\d{4})/), i = m ? MONTHS.map(function (x) { return x.toLowerCase(); }).indexOf(m[1].toLowerCase()) : -1; if (i == -1 && m) { i = MONTHS.map(function (x) { return x.slice(0, 3).toLowerCase(); }).indexOf(m[1].slice(0, 3).toLowerCase()); } return m && i != -1 ? +m[2] * 12 + i : null; }
+    function byStamp(a, b) { var x = stamp(a), y = stamp(b); return x == null && y == null ? a.localeCompare(b) : x == null ? 1 : y == null ? -1 : y - x; }
+
+    var editing = false, counts = {}, names = [], current = "";
+    function recount() { counts = {}; recs.forEach(function (r) { var l = monthOf(r); if (l) { counts[l] = (counts[l] || 0) + 1; } }); }
+    function refreshNames() {
+        var set = {}; Object.keys(counts).forEach(function (k) { set[k] = 1; }); Object.keys(meta).forEach(function (k) { set[k] = 1; });
+        names = Object.keys(set).sort(byStamp);
+        if (names.indexOf(current) == -1) { current = names[0] || ""; }
+    }
+    function count(k) { return counts[k] || 0; }
+    function drawSelect() {
+        $("mg-list").innerHTML = names.length ? names.map(function (k) { return '<option value="' + esc(k) + '"' + (k == current ? " selected" : "") + '>' + esc(k) + ' (' + count(k) + ')</option>'; }).join("") : '<option value="">No monthly lists yet</option>';
+    }
+
+    var show = { unread: true, reading: true, read: true };
+    function dateRead(r) { var t = 0; [r].concat(related(r)).forEach(function (x) { var m = String(x.date_read || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) { t = Math.max(t, Date.UTC(+m[3], +m[1] - 1, +m[2])); } }); return t || null; }
+    function rating(r) { var v = [r].concat(related(r)).map(function (x) { return parseFloat(x.rating); }).filter(function (n) { return n > 0; }); return v.length ? Math.max.apply(null, v) : null; }
+    function byName(x, y) { return (!x.creator) - (!y.creator) || String(x.creator).localeCompare(String(y.creator)) || title(x.title).localeCompare(title(y.title)); }
+    function cmp(mode) {
+        function numc(f) { return function (x, y) { var a = f(x), b = f(y); if (a == null && b == null) { return byName(x, y); } if (a == null) { return 1; } if (b == null) { return -1; } return (b - a) || byName(x, y); }; }
+        var rank = { reading: 0, unread: 1, read: 2 };
+        return mode == "title" ? function (x, y) { return title(x.title).localeCompare(title(y.title)) || byName(x, y); } :
+            mode == "status" ? function (x, y) { return rank[state(x)] - rank[state(y)] || byName(x, y); } :
+            mode == "read-new" ? numc(dateRead) : mode == "rating" ? numc(rating) : byName;
+    }
+    function tile(r) {
+        var st = state(r), img = bestCover(r), t = title(r.title), tag = st == "read" ? "Read" : st == "reading" ? "Reading now" : "To read";
+        return '<li class="rg-tile rg-' + st + '"><a href="' + ITEM_URL + '?id=' + encodeURIComponent(r.objectid) + '" title="' + esc(t + " - " + authors(r.creator) + " (" + tag + ")") + '">' +
+            '<span class="rg-cover">' + (img ? '<img src="' + esc(img) + '" alt="Cover of ' + esc(t) + '" loading="lazy">' : '<span class="rg-nocover">' + esc(t) + '</span>') +
+            (st == "read" ? '<i class="rg-check" aria-hidden="true">&#10003;</i>' : '') + '</span>' +
+            '<span class="rg-cap"><span class="rg-t">' + esc(t) + '</span><span class="rg-a">' + esc(authors(r.creator)) + '</span></span><span class="sr-only">' + tag + '</span></a>' +
+            (editing ? '<button type="button" class="rg-pencil" data-edit="' + esc(r.objectid) + '" aria-label="Edit ' + esc(t) + '" title="Edit status or take off this month">&#9998;</button>' : '') + '</li>';
+    }
+    function render() {
+        var list = recs.filter(function (r) { return current && monthOf(r) == current; });
+        var done = list.filter(function (r) { return state(r) == "read"; }).length, pct = list.length ? Math.round(100 * done / list.length) : 0;
+        $("mg-progress-text").innerHTML = "<strong>" + done + "</strong> of " + list.length + " read (" + pct + "%)";
+        $("mg-bar-fill").style.width = pct + "%";
+        var m = meta[current];
+        $("mg-desc").hidden = !(m && m.description); $("mg-desc").textContent = m ? m.description : "";
+        var items = list.filter(function (r) { return show[state(r)]; }).sort(cmp($("mg-sort").value));
+        var add = editing && current ? '<li class="rg-tile rg-add"><button type="button" class="rg-addbtn" id="mg-add"><span class="rg-cover"><span class="rg-plus" aria-hidden="true">+</span></span><span class="rg-cap"><span class="rg-t">Add a book</span></span></button></li>' : "";
+        $("mg-blocks").innerHTML = items.length || add ? '<section class="rg-block"><h3 class="rg-block-title">' + esc(current) + ' <small>' + done + ' of ' + list.length + ' read' + (items.length != list.length ? ', ' + items.length + ' shown' : '') + '</small></h3><ul class="rg-grid list-unstyled">' + items.map(tile).join("") + add + '</ul></section>' :
+            '<p class="ed-empty">' + (list.length ? "No books match the selected statuses." : current ? "No books in this month yet." : "No monthly lists yet.") + '</p>';
+        drawPanel();
+    }
+    function refreshAll() { recount(); refreshNames(); drawSelect(); render(); }
+    $("mg-list").addEventListener("change", function () { current = $("mg-list").value; render(); });
+    $("mg-sort").addEventListener("change", render);
+    Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (b) {
+        b.addEventListener("click", function () {
+            var k = b.getAttribute("data-st"); show[k] = !show[k];
+            if (!show.unread && !show.reading && !show.read) { show = { unread: true, reading: true, read: true }; }
+            Array.prototype.forEach.call(document.querySelectorAll(".rg-chip"), function (c) { c.setAttribute("aria-pressed", show[c.getAttribute("data-st")] ? "true" : "false"); });
+            render();
+        });
+    });
+
+    /* ---------- editing (admin) ---------- */
+    function say(m, bad) { var e = $("mg-msg"); e.textContent = m || ""; e.className = "rg-edit-msg" + (bad ? " rg-bad" : ""); }
+    function fail(e) { say(e && e.message ? e.message : "That didn't save.", true); }
+    function needCol(header) { if (header.indexOf("monthly_list") == -1) { throw new Error("The catalogue has no monthly_list column yet."); } }
+    function taken(n, except) { var k = n.toLowerCase(); return names.some(function (x) { return x != except && x.toLowerCase() == k; }); }
+    function nextName() {
+        var best = null; names.forEach(function (n) { var s = stamp(n); if (s != null && (best == null || s > best)) { best = s; } });
+        var d = new Date(), s2 = best == null ? d.getFullYear() * 12 + d.getMonth() : best + 1;
+        return MONTHS[s2 % 12] + " " + Math.floor(s2 / 12);
+    }
+    function upsertMeta(name, desc, oldName) {
+        return ShelfData.updateMonthly("Monthly list: " + name, function (objs) {
+            var o = objs.filter(function (x) { return x.name == (oldName || name); })[0];
+            if (!o) { o = { name: name, description: "" }; objs.push(o); }
+            o.name = name; o.description = desc;
+        });
+    }
+    function drawPanel() {
+        var el = $("mg-ld");
+        el.hidden = !editing;
+        if (!editing) { el.innerHTML = ""; return; }
+        if (!current) { el.innerHTML = '<p class="ed-hint">Create the first monthly list with “+ New monthly list”.</p>'; return; }
+        var m = meta[current] || { name: current, description: "" }, n = count(current);
+        el.innerHTML = '<div class="rg-ld-grid"><div><label class="tl-label" for="ml-name">List name</label><input id="ml-name" class="form-control form-control-sm" value="' + esc(current) + '"></div>' +
+            '<div class="rg-ld-wide"><label class="tl-label" for="ml-desc">Description</label><input id="ml-desc" class="form-control form-control-sm" value="' + esc(m.description) + '" placeholder="Optional"></div></div>' +
+            '<div class="rg-ld-actions"><button type="button" class="btn btn-sm ed-primary" data-ml="save">Save list details</button> ' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" data-ml="delete"' + (n ? ' disabled title="Take its books off first"' : '') + '>Delete list</button> <span class="rg-ld-n">' + n + (n == 1 ? " book" : " books") + '</span></div>';
+    }
+    $("mg-ld").addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("button[data-ml]") : null; if (!b) { return; }
+        var act = b.getAttribute("data-ml"), old = current;
+        if (act == "save") {
+            var name = $("ml-name").value.trim(), desc = $("ml-desc").value.trim();
+            if (!name) { say("A list needs a name.", true); return; }
+            if (name != old && taken(name, old)) { say("There is already a list called “" + name + "”.", true); return; }
+            say("Saving…");
+            var p = Promise.resolve();
+            if (name != old && count(old)) {
+                p = ShelfData.updateCatalogue("Rename monthly list: " + old + " to " + name, function (objs, header) { needCol(header); objs.forEach(function (o) { if (String(o.monthly_list || "").trim() == old) { o.monthly_list = name; } }); })
+                    .then(function () { recs.forEach(function (r) { if (monthOf(r) == old) { r.monthly_list = name; } }); });
+            }
+            p.then(function () { return upsertMeta(name, desc, old); }).then(function () {
+                delete meta[old]; meta[name] = { name: name, description: desc }; current = name; refreshAll(); say("Saved.");
+            }).catch(fail);
+        } else if (act == "delete") {
+            if (count(old)) { return; }
+            say("Deleting…");
+            ShelfData.updateMonthly("Delete monthly list: " + old, function (objs) { for (var i = objs.length - 1; i >= 0; i--) { if (objs[i].name == old) { objs.splice(i, 1); } } })
+                .then(function () { delete meta[old]; current = ""; refreshAll(); say("Deleted."); }).catch(fail);
+        }
+    });
+    $("mg-edit").addEventListener("click", function () {
+        editing = !editing; $("mg-edit").setAttribute("aria-pressed", editing ? "true" : "false"); $("mg-edit").textContent = editing ? "Done editing" : "Edit lists";
+        $("mg-new").hidden = !editing; say(""); render();
+    });
+    $("mg-new").addEventListener("click", function () { $("mg-new-name").value = nextName(); $("mg-new-desc").value = ""; $("mg-new-msg").textContent = ""; open($("mg-new-d")); });
+    $("mg-new-close").addEventListener("click", function () { close($("mg-new-d")); });
+    $("mg-new-save").addEventListener("click", function () {
+        var name = $("mg-new-name").value.trim(), desc = $("mg-new-desc").value.trim();
+        if (!name) { $("mg-new-msg").textContent = "Write a name first."; return; }
+        if (taken(name)) { $("mg-new-msg").textContent = "There is already a list called “" + name + "”."; return; }
+        $("mg-new-msg").textContent = "Saving…";
+        upsertMeta(name, desc).then(function () { meta[name] = { name: name, description: desc }; current = name; close($("mg-new-d")); refreshAll(); say("Created " + name + "."); })
+            .catch(function (e) { $("mg-new-msg").textContent = e && e.message ? e.message : "That didn't save."; });
+    });
+
+    /* add a book from the catalogue */
+    function openAdd() { $("mg-ab-where").textContent = "Adding to " + current + ". Pick a record; it keeps its yearly reading list."; $("mg-ab-q").value = ""; $("mg-ab-msg").textContent = ""; drawResults(); open($("mg-ab")); $("mg-ab-q").focus(); }
+    function drawResults() {
+        var q = $("mg-ab-q").value.trim().toLowerCase(), res = [];
+        if (q.length > 1) { res = recs.filter(function (r) { return monthOf(r) != current && [r.objectid, r.title, r.creator, authors(r.creator)].join(" ").toLowerCase().indexOf(q) != -1; }).slice(0, 24); }
+        $("mg-ab-res").innerHTML = res.map(function (r) {
+            var img = bestCover(r), where = r.shelf_location ? String(r.shelf_location).split(" - ").slice(-2).join(" › ") : (r.reading_list && r.reading_list != "Unassigned" ? r.reading_list + " (reading list)" : "No shelf"), other = monthOf(r);
+            return '<li class="fb-result"><span class="sh-rel-cover">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '') + '</span><span class="sh-rel-text"><strong>' + esc(title(r.title)) + '</strong><span>' + esc(authors(r.creator)) + ' · ' + esc(where) + (other ? ' · now on ' + esc(other) : '') + '</span></span>' +
+                '<button type="button" class="btn btn-sm ed-primary" data-addid="' + esc(r.objectid) + '">Add</button></li>';
+        }).join("");
+        if (q.length > 1 && !res.length) { $("mg-ab-msg").textContent = "Nothing matches that search."; } else { $("mg-ab-msg").textContent = ""; }
+    }
+    $("mg-ab-q").addEventListener("input", drawResults);
+    $("mg-ab-close").addEventListener("click", function () { close($("mg-ab")); });
+    $("mg-ab-res").addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("button[data-addid]") : null; if (!b) { return; }
+        var id = b.getAttribute("data-addid"), list = current; $("mg-ab-msg").textContent = "Saving…";
+        ShelfData.updateCatalogue("Put " + title((by[id] || {}).title) + " on " + list + " (monthly list)", function (objs, header) {
+            needCol(header);
+            var o = objs.filter(function (x) { return x.objectid == id; })[0];
+            if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            o.monthly_list = list;
+        }).then(function () { by[id].monthly_list = list; refreshAll(); drawResults(); $("mg-ab-msg").textContent = "Added."; })
+            .catch(function (err) { $("mg-ab-msg").textContent = err && err.message ? err.message : "That didn't save."; });
+    });
+
+    /* edit a tile */
+    var te = "";
+    function openTile(id) {
+        var r = by[id]; if (!r) { return; } te = id;
+        $("mg-te-who").textContent = title(r.title) + (r.creator ? " · " + authors(r.creator) : "");
+        $("mg-te-status").innerHTML = STATUSES.map(function (s) { return '<option' + (s == (r.reading_status || "To read") ? " selected" : "") + '>' + esc(s) + '</option>'; }).join("");
+        $("mg-te-rec").href = EDIT_URL + "#id=" + encodeURIComponent(id); $("mg-te-msg").textContent = ""; open($("mg-te"));
+    }
+    function saveTile(remove) {
+        var id = te, status = $("mg-te-status").value; $("mg-te-msg").textContent = "Saving…";
+        ShelfData.updateCatalogue((remove ? "Take " : "Update ") + title(by[id].title) + (remove ? " off " + current : " status"), function (objs, header) {
+            needCol(header);
+            var o = objs.filter(function (x) { return x.objectid == id; })[0];
+            if (!o) { throw new Error("That record is no longer in the catalogue. Reload the page."); }
+            if (remove) { o.monthly_list = ""; return; }
+            o.reading_status = status;
+            if (status == "Done" && !o.date_read) { o.date_read = todayUS(); }
+            if (status == "Currently reading" && !o.date_started) { o.date_started = todayUS(); }
+        }).then(function () {
+            var r = by[id];
+            if (remove) { r.monthly_list = ""; } else { r.reading_status = status; if (status == "Done" && !r.date_read) { r.date_read = todayUS(); } if (status == "Currently reading" && !r.date_started) { r.date_started = todayUS(); } }
+            close($("mg-te")); refreshAll();
+        }).catch(function (err) { $("mg-te-msg").textContent = err && err.message ? err.message : "That didn't save."; });
+    }
+    $("mg-te-save").addEventListener("click", function () { saveTile(false); });
+    $("mg-te-remove").addEventListener("click", function () { saveTile(true); });
+    $("mg-te-close").addEventListener("click", function () { close($("mg-te")); });
+    $("mg-blocks").addEventListener("click", function (e) {
+        var p = e.target.closest ? e.target.closest("button[data-edit]") : null, a = e.target.closest ? e.target.closest("#mg-add") : null;
+        if (p) { openTile(p.getAttribute("data-edit")); } else if (a) { openAdd(); }
+    });
+
+    recount(); refreshNames(); drawSelect(); render();
+})();
+</script>
